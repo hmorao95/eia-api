@@ -75,14 +75,28 @@ survive the CSV round-trip, keeps stored history the fresh pull no longer
 covers, and leaves the file untouched when nothing changed.
 `new_observations(existing, ...)` returns the same delta in memory.
 
-## Rate limiting
+## Request limits
 
-Every network request passes through one throttle. By default the client issues
-at most **9 requests/second** (cache hits are never throttled); pass
-`requests_per_second=None` to disable, or a smaller number to be gentler.
+EIA publishes no number. Its
+[API documentation](https://www.eia.gov/opendata/documentation.php) (read 5
+December 2026) asks programs to throttle their requests per second and per
+hour, and suspends a key for a while when they do not. This client therefore
+sends at most **2 requests per second** (`eia_api.RATE_LIMIT`), its own choice.
+
+- Every network request waits its turn: pages, metadata calls, retries and
+  concurrent async tasks. Cache hits never wait.
+- All clients in one process share the budget, sync and async alike.
+- `requests_per_second=None` (the default) means 2 per second. A smaller number
+  slows down, e.g. `EIA(requests_per_second=0.5)`. A larger one raises
+  `wrapkit.http.RateLimitError`; the throttle cannot be turned off.
+- 429, 500, 502, 503 and 504 answers and dropped connections are retried up to
+  four times with a growing wait; a numeric `Retry-After` is waited out in full
+  (up to 120 s; a longer one ends the retries).
+- The limit counts per key, and separate processes do not coordinate: two
+  scripts running at once send twice as many requests.
 
 ```python
-eia = EIA(requests_per_second=5)
+eia = EIA(requests_per_second=0.5)  # one request every 2 s
 ```
 
 ## Async

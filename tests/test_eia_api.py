@@ -22,7 +22,9 @@ import httpx
 import pandas as pd
 import pytest
 import requests
+from wrapkit.http import RateLimitError
 
+import eia_api
 import eia_api.core as eia_core
 from eia_api.core import EIA, Route
 
@@ -553,45 +555,6 @@ def test_disk_cache_avoids_second_http_hit(
     assert calls["n"] == 1
 
 
-def test_rate_limit_throttles_close_requests(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A second back-to-back request sleeps to honour requests_per_second."""
-    eia = EIA(api_key="k", cache_dir="", requests_per_second=10.0)  # 0.1s apart
-    monkeypatch.setattr(
-        eia.session, "get", lambda *a, **k: _FakeResponse({"response": {}})
-    )
-    clock = {"t": 1000.0}
-    sleeps: list[float] = []
-    monkeypatch.setattr(time, "monotonic", lambda: clock["t"])
-
-    def _fake_sleep(seconds: float) -> None:
-        sleeps.append(seconds)
-        clock["t"] += seconds  # a real sleep would advance the clock
-
-    monkeypatch.setattr(time, "sleep", _fake_sleep)
-
-    eia._request("electricity", eia._params())  # first call: no wait
-    eia._request("electricity", eia._params())  # immediate second: must wait
-    assert len(sleeps) == 1
-    assert sleeps[0] == pytest.approx(0.1)
-
-
-def test_rate_limit_none_disables_throttle(monkeypatch: pytest.MonkeyPatch) -> None:
-    """requests_per_second=None never sleeps, however close the requests."""
-    eia = EIA(api_key="k", cache_dir="", requests_per_second=None)
-    monkeypatch.setattr(
-        eia.session, "get", lambda *a, **k: _FakeResponse({"response": {}})
-    )
-    monkeypatch.setattr(time, "monotonic", lambda: 1000.0)
-    sleeps: list[float] = []
-    monkeypatch.setattr(time, "sleep", sleeps.append)
-
-    eia._request("electricity", eia._params())
-    eia._request("electricity", eia._params())
-    assert sleeps == []
-
-
 def test_default_session_sends_package_user_agent(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -710,27 +673,6 @@ def test_async_get_data_default_data(monkeypatch: pytest.MonkeyPatch) -> None:
     frame = asyncio.run(eia.get_data("petroleum/pri/spt"))
     assert "value" in frame.columns
     assert len(frame) == 2
-
-
-def test_async_throttle_sleeps(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The async throttle awaits a sleep to honour requests_per_second."""
-    eia = eia_core.AsyncEIA(api_key="k", cache_dir="", requests_per_second=10.0)
-    clock = {"t": 1000.0}
-    sleeps: list[float] = []
-    monkeypatch.setattr(time, "monotonic", lambda: clock["t"])
-
-    async def _fake_sleep(seconds: float) -> None:
-        sleeps.append(seconds)
-        clock["t"] += seconds
-
-    monkeypatch.setattr(asyncio, "sleep", _fake_sleep)
-
-    async def _run() -> None:
-        await eia._throttle()  # first: no wait
-        await eia._throttle()  # immediate second: must wait
-
-    asyncio.run(_run())
-    assert sleeps == [pytest.approx(0.1)]
 
 
 # --------------------------------------------------------------------------- #
@@ -2268,3 +2210,271 @@ def test_update_csv_empty_first_fetch_writes_nothing(
     path.write_bytes(b"\r\n")
     assert len(client.update_csv(path, route=_ROUTE, data="price")) == 3
     assert len(pd.read_csv(path)) == 3
+
+
+# --------------------------------------------------------------------------- #
+# Request limit
+# --------------------------------------------------------------------------- #
+class _Clock:
+    """A fake monotonic clock whose sleeps advance it and are recorded."""
+
+    def __init__(self) -> None:
+        """Start at an arbitrary time with no sleeps."""
+        self.t = 1000.0
+        self.sleeps: list[float] = []
+
+    def monotonic(self) -> float:
+        """
+        Return the current fake time.
+
+        Returns:
+            float: Seconds on the fake clock.
+        """
+        return self.t
+
+    def sleep(self, seconds: float) -> None:
+        """
+        Record a sleep and move the clock on, as a real sleep would.
+
+        Args:
+            seconds (float): The requested sleep.
+        """
+        self.sleeps.append(seconds)
+        self.t += seconds
+
+    async def asleep(self, seconds: float) -> None:
+        """
+        Async twin of :meth:`sleep`.
+
+        Args:
+            seconds (float): The requested sleep.
+        """
+        self.sleep(seconds)
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> _Clock:
+    """
+    Replace the clock and both sleeps with a recording fake.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Undoes the patches after the test.
+
+    Returns:
+        _Clock: The fake clock.
+    """
+    fake = _Clock()
+    monkeypatch.setattr(time, "monotonic", fake.monotonic)
+    monkeypatch.setattr(time, "sleep", fake.sleep)
+    monkeypatch.setattr(asyncio, "sleep", fake.asleep)
+    return fake
+
+
+def test_rate_limit_constant() -> None:
+    """RATE_LIMIT is 2 requests per second and says it is the client's choice."""
+    assert eia_api.RATE_LIMIT is eia_core.RATE_LIMIT
+    assert eia_core.RATE_LIMIT.interval == pytest.approx(0.5)
+    assert "no published limit" in eia_core.RATE_LIMIT.source
+    assert "eia.gov/opendata/documentation.php" in eia_core.RATE_LIMIT.source
+
+
+@pytest.mark.parametrize("cls", [EIA, eia_core.AsyncEIA])
+@pytest.mark.parametrize("rate", [None, 0])
+def test_default_and_none_rate_is_the_limit(cls: type[Any], rate: float | None) -> None:
+    """The default, ``None`` and ``0`` all mean the limit's rate: never unthrottled."""
+    eia = cls(api_key="k", cache_dir="", requests_per_second=rate)
+    assert eia._throttler.interval == pytest.approx(eia_core.RATE_LIMIT.interval)
+    assert cls(api_key="k", cache_dir="")._throttler.interval == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize("cls", [EIA, eia_core.AsyncEIA])
+def test_faster_rate_raises(cls: type[Any]) -> None:
+    """Asking for more than the limit fails when the client is built."""
+    with pytest.raises(RateLimitError, match="exceeds the provider's limit"):
+        cls(api_key="k", cache_dir="", requests_per_second=9.0)
+
+
+@pytest.mark.parametrize("cls", [EIA, eia_core.AsyncEIA])
+def test_slower_rate_is_kept(cls: type[Any]) -> None:
+    """A rate below the limit is honoured as given."""
+    eia = cls(api_key="k", cache_dir="", requests_per_second=0.25)
+    assert eia._throttler.interval == pytest.approx(4.0)
+
+
+def test_sync_and_async_share_one_budget(clock: _Clock) -> None:
+    """Every client in the process draws on the api.eia.gov budget."""
+    first = EIA(api_key="k", cache_dir="")
+    second = eia_core.AsyncEIA(api_key="k", cache_dir="")
+    assert first._throttler._state is second._throttler._state
+    first._throttler.wait()
+    asyncio.run(second._throttler.await_turn())  # must wait for the sync request
+    assert clock.sleeps == [pytest.approx(0.5)]
+
+
+def test_sync_requests_are_spaced(
+    clock: _Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Back-to-back sync requests are 0.5 s apart; a cache hit never waits."""
+    eia = EIA(api_key="k", cache_dir="")
+    monkeypatch.setattr(
+        eia.session, "get", lambda *a, **k: _FakeResponse({"response": {}})
+    )
+    eia._request("electricity", eia._params())  # first call: no wait
+    eia._request("electricity", eia._params())  # immediate second: must wait
+    assert clock.sleeps == [pytest.approx(0.5)]
+
+
+def test_cache_hits_do_not_wait(
+    clock: _Clock, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Answers served from the disk cache never touch the throttle."""
+    eia = EIA(api_key="k", cache_dir=tmp_path)
+    monkeypatch.setattr(
+        eia.session, "get", lambda *a, **k: _FakeResponse({"response": {}})
+    )
+    for _ in range(3):
+        eia._request("electricity", eia._params())
+    assert clock.sleeps == []
+
+
+def test_sync_paging_waits_before_every_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every page of a paginated query (and its metadata call) is throttled."""
+    eia = EIA(api_key="k", cache_dir="")
+    gets = {"n": 0}
+    waits = {"n": 0}
+
+    def _fake_get(url: str, params: list[tuple[str, str]], **_k: Any) -> _FakeResponse:
+        """Answer from the synthetic API and count the call."""
+        gets["n"] += 1
+        endpoint = url.removeprefix(eia_core._BASE_URL).strip("/")
+        return _FakeResponse({"response": _fake_request(endpoint, params)})
+
+    monkeypatch.setattr(eia.session, "get", _fake_get)
+    monkeypatch.setattr(
+        eia._throttler, "wait", lambda: waits.__setitem__("n", waits["n"] + 1)
+    )
+    eia.get_data(_ROUTE, data="price", length=1)
+    assert gets["n"] > 2  # several pages
+    assert waits["n"] == gets["n"]
+
+
+class _StatusResponse(_FakeResponse):
+    """A canned response with a chosen status and headers."""
+
+    def __init__(
+        self, status: int, payload: dict[str, Any], headers: dict[str, str]
+    ) -> None:
+        """
+        Store the status, payload and headers.
+
+        Args:
+            status (int): The HTTP status.
+            payload (dict[str, Any]): The JSON body.
+            headers (dict[str, str]): The response headers.
+        """
+        super().__init__(payload)
+        self.status_code = status
+        self.headers = headers
+
+
+def test_sync_retry_waits_on_throttle_and_retry_after(
+    clock: _Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A 429 is retried after its full Retry-After, and the retry is throttled."""
+    eia = EIA(api_key="k", cache_dir="")
+    answers = [
+        _StatusResponse(429, {}, {"Retry-After": "90"}),
+        _StatusResponse(200, {"response": {"ok": 1}}, {}),
+    ]
+    waits = {"n": 0}
+    real_wait = eia._throttler.wait
+
+    def _counting_wait() -> None:
+        """Count the throttle wait, then do it."""
+        waits["n"] += 1
+        real_wait()
+
+    monkeypatch.setattr(eia.session, "get", lambda *a, **k: answers.pop(0))
+    monkeypatch.setattr(eia._throttler, "wait", _counting_wait)
+    assert eia._request("electricity", eia._params()) == {"ok": 1}
+    assert waits["n"] == 2
+    assert clock.sleeps == [pytest.approx(90.0)]  # not cut short
+
+
+def test_sync_transport_error_is_retried_and_redacted(
+    clock: _Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Connection failures are retried; the last one is raised with the key masked."""
+    canary = "SECRETKEY123"
+    eia = EIA(api_key=canary, cache_dir="")
+    calls = {"n": 0}
+
+    def _fail(*_a: Any, **_k: Any) -> _FakeResponse:
+        """Fail like a dropped connection whose message quotes the URL."""
+        calls["n"] += 1
+        msg = f"connection dropped for /v2/x?api_key={canary}"
+        raise requests.ConnectionError(msg)
+
+    monkeypatch.setattr(eia.session, "get", _fail)
+    with pytest.raises(requests.ConnectionError) as info:
+        eia._request("electricity", eia._params())
+    assert calls["n"] == 5  # first attempt and four retries
+    assert canary not in str(info.value)
+    assert len(clock.sleeps) >= 4
+
+
+def test_async_requests_and_retries_are_throttled(
+    clock: _Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Async requests are spaced, and a retried 503 waits on the throttle again."""
+    eia = eia_core.AsyncEIA(api_key="k", cache_dir="")
+    statuses = [503, 200, 200]
+    sent = {"n": 0}
+
+    async def _fake_send(
+        self: httpx.AsyncClient, request: httpx.Request, **_k: Any
+    ) -> httpx.Response:
+        """Answer with the next canned status."""
+        sent["n"] += 1
+        return httpx.Response(
+            statuses.pop(0),
+            json={"response": {}},
+            headers={"Retry-After": "2"},
+            request=request,
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", _fake_send)
+
+    async def _run() -> None:
+        """Make two requests, then close the client."""
+        await eia._request("electricity", eia._params())  # 503, then 200
+        await eia._request("electricity", eia._params())
+        await eia.aclose()
+
+    asyncio.run(_run())
+    assert sent["n"] == 3
+    # Retry-After 2 s for the 503, then a 0.5 s throttle gap before request 2.
+    assert clock.sleeps == [pytest.approx(2.0), pytest.approx(0.5)]
+
+
+def test_async_concurrent_requests_queue(
+    clock: _Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Concurrent async requests leave the client 0.5 s apart."""
+    eia = eia_core.AsyncEIA(api_key="k", cache_dir="")
+
+    async def _fake_send(
+        self: httpx.AsyncClient, request: httpx.Request, **_k: Any
+    ) -> httpx.Response:
+        """Return an empty envelope."""
+        return httpx.Response(200, json={"response": {}}, request=request)
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", _fake_send)
+
+    async def _run() -> None:
+        """Fire three requests at once, then close the client."""
+        await asyncio.gather(*(eia._request(r, eia._params()) for r in ("a", "b", "c")))
+        await eia.aclose()
+
+    asyncio.run(_run())
+    assert clock.sleeps == [pytest.approx(0.5), pytest.approx(0.5)]
