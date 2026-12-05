@@ -24,8 +24,9 @@ This module hides all of that behind a small, typed client. Concretely,
     ``date`` column,
   * exports straight to CSV/Excel/Parquet/JSON (:meth:`to_csv` and friends) and
     keeps a long CSV current with incremental upserts (:meth:`update_csv`,
-    :meth:`new_observations`),
-  * caches raw JSON responses on disk so repeat calls are cheap.
+    :meth:`new_observations`).
+
+Nothing is stored on disk unless asked: every call goes to the API.
 
 The module also defines a small :class:`_Cli` facade that `python-fire
 <https://github.com/google/python-fire>`_ turns into a command-line interface.
@@ -62,19 +63,12 @@ import re  # Recognises facet label columns (stateDescription, ...).
 import sys  # Reads the CLI's command-line arguments.
 from collections.abc import Iterable, Mapping  # Checks facet filter shapes.
 from dataclasses import dataclass  # Builds the immutable Route value type.
-from pathlib import Path  # Cross-platform filesystem paths for the cache/outputs.
+from pathlib import Path  # Cross-platform filesystem paths for the outputs.
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, overload  # Typing helpers.
 
 import httpx  # Async HTTP client backing :class:`AsyncEIA`.
 import pandas as pd  # The core tabular data type used throughout the module.
 import requests  # HTTP client for calling the EIA REST API.
-from wrapkit.cache import (  # Shared disk cache and its default sentinel.
-    DEFAULT_CACHE_DIR,
-    DefaultCacheDir,
-    DiskCache,
-    cache_path,
-    resolve_cache_dir,
-)
 from wrapkit.cli import (  # Shared python-fire helpers.
     as_text,
     bind_bool_flags,
@@ -118,7 +112,7 @@ if TYPE_CHECKING:
     import polars as pl
 
 # Only the public surface is exported; helpers and the CLI facade stay private.
-__all__ = ["DEFAULT_CACHE_DIR", "EIA", "RATE_LIMIT", "AsyncEIA", "Route"]
+__all__ = ["EIA", "RATE_LIMIT", "AsyncEIA", "Route"]
 
 # Root of the versioned API. Every route path is appended to this base, and the
 # metadata endpoint for a route is the route itself while its rows live under an
@@ -173,9 +167,6 @@ _CLI_HANDLER_FLAG = "_eia_api_cli_handler"
 # those loggers and on the package logger. Records are never dropped.
 _REDACT_FILTER = RedactFilter(["api_key"]).install("eia_api")
 
-# The type of :data:`DEFAULT_CACHE_DIR`, under its earlier private name.
-_DefaultCacheDir = DefaultCacheDir
-
 
 def _register_secret(api_key: str | None) -> None:
     """
@@ -201,84 +192,6 @@ def _loggable(params: Sequence[tuple[str, str]]) -> str:
         str: ``name=value`` pairs joined by ``&``, with ``api_key`` left out.
     """
     return loggable(params, ["api_key"])
-
-
-def _resolve_cache_dir(cache_dir: str | Path | DefaultCacheDir | None) -> Path | None:
-    """
-    Turn a ``cache_dir`` argument into the cache directory to use, if any.
-
-    :data:`DEFAULT_CACHE_DIR` maps to ``~/.cache/eia_api`` under the *current*
-    home directory; ``None`` and any other falsy value (such as ``""``) disable
-    the on-disk cache; anything else is taken as the directory path.
-
-    Args:
-        cache_dir (str | Path | DefaultCacheDir | None): The value passed to a
-            client constructor.
-
-    Returns:
-        Path | None: The cache directory, or ``None`` when caching is off.
-    """
-    return resolve_cache_dir(cache_dir, "eia_api")
-
-
-def _cache_path(
-    cache_dir: Path | None, endpoint: str, params: Sequence[tuple[str, str]]
-) -> Path | None:
-    """
-    Return the on-disk cache path for a request, or ``None`` when disabled.
-
-    The name is a SHA-256 digest of the endpoint plus the request parameters
-    with the API key left out, so the secret never reaches a file name and two
-    callers with different keys share one cached payload.
-
-    Args:
-        cache_dir (Path | None): Cache directory, or ``None`` if caching is off.
-        endpoint (str): The route path being requested (below the base URL).
-        params (Sequence[tuple[str, str]]): Request parameters as (name, value)
-            pairs, including the ``api_key`` pair.
-
-    Returns:
-        Path | None: The cache file path, or ``None`` if caching is disabled.
-    """
-    return cache_path(cache_dir, endpoint, params, hidden=["api_key"])
-
-
-def _disk_cache(cache_dir: Path | None, ttl_seconds: float) -> DiskCache:
-    """
-    Return the response cache for a client's current settings.
-
-    Built per request from the client's ``cache_dir`` and
-    ``cache_ttl_seconds``, so changing either attribute takes effect at once.
-
-    Args:
-        cache_dir (Path | None): Cache directory, or ``None`` if caching is off.
-        ttl_seconds (float): Freshness window in seconds.
-
-    Returns:
-        DiskCache: The cache (never hits when ``cache_dir`` is ``None``).
-    """
-    return DiskCache(cache_dir, ttl_seconds, hidden=["api_key"], logger=_log)
-
-
-def _without_key(payload: dict[str, Any]) -> dict[str, Any]:
-    """
-    Drop the API key that EIA echoes back in a payload, before it is cached.
-
-    Every answer repeats the request under ``request.params``, the key
-    included, so caching the payload as received would write the secret to
-    disk. The ``response`` object the client returns is left untouched.
-
-    Args:
-        payload (dict[str, Any]): A decoded API answer.
-
-    Returns:
-        dict[str, Any]: The same payload without ``request.params.api_key``.
-    """
-    request = payload.get("request")
-    params = request.get("params") if isinstance(request, dict) else None
-    if isinstance(params, dict):
-        params.pop("api_key", None)
-    return payload
 
 
 def _redacted(exc: Exception) -> Exception:
@@ -780,18 +693,10 @@ class EIA:
             environment variable is used; if neither is set, calls that hit the
             network raise :class:`ValueError`. Register for a free key at
             https://www.eia.gov/opendata/.
-        cache_dir (str | Path | _DefaultCacheDir | None): Directory used to
-            cache raw API responses. The default, :data:`~eia_api.DEFAULT_CACHE_DIR`,
-            means ``~/.cache/eia_api`` (resolved when the client is built).
-            ``None`` (or ``""``) disables the on-disk cache.
-        cache_ttl_hours (float): How long a cached response is considered fresh.
-            Most EIA series update daily at most, so the 24-hour default rarely
-            serves stale data while still avoiding needless requests.
         timeout (float): Per-request timeout in seconds.
         requests_per_second (float | None): Client-side throttle. At most this
-            many network requests are issued per second (cache hits are never
-            throttled); the client sleeps just enough between calls to stay under
-            the cap. ``None`` (the default) means the rate of
+            many network requests are issued per second; the client sleeps
+            just enough between calls to stay under the cap. ``None`` (the default) means the rate of
             :data:`RATE_LIMIT`, 2 requests per second. A slower rate is allowed;
             a faster one raises :class:`wrapkit.http.RateLimitError`. The
             throttle cannot be turned off, and every client in the process
@@ -817,27 +722,20 @@ class EIA:
     def __init__(
         self,
         api_key: str | None = None,
-        cache_dir: str | Path | _DefaultCacheDir | None = DEFAULT_CACHE_DIR,
-        cache_ttl_hours: float = 24.0,
         timeout: float = 60.0,
         requests_per_second: float | None = None,
         session: requests.Session | None = None,
     ) -> None:
         """
-        Initialise the client and prepare the cache directory and session.
+        Initialise the client and prepare its HTTP session.
 
         See the class docstring for a description of each argument. The
         constructor performs no network access; it only resolves the API key,
-        sets up the cache location and the HTTP session and initialises the
-        in-memory metadata cache. Only a session the constructor creates itself
+        sets up the HTTP session and initialises the in-memory metadata memo. Only a session the constructor creates itself
         gets the browser-like User-Agent; a caller's session keeps its headers.
 
         Args:
             api_key (str | None): API key, or ``None`` to read ``EIA_API_KEY``.
-            cache_dir (str | Path | _DefaultCacheDir | None): Cache directory;
-                :data:`~eia_api.DEFAULT_CACHE_DIR` for ``~/.cache/eia_api``, ``None``
-                (or ``""``) to disable disk caching.
-            cache_ttl_hours (float): Freshness window for cached responses.
             timeout (float): Per-request timeout in seconds.
             requests_per_second (float | None): Network-request rate, at most
                 that of :data:`RATE_LIMIT`; ``None`` for the limit's rate.
@@ -850,15 +748,6 @@ class EIA:
         self.api_key = api_key or os.environ.get(_ENV_KEY)
         _register_secret(self.api_key)
 
-        # DEFAULT_CACHE_DIR means ~/.cache/eia_api (resolved now, not at import);
-        # ``None`` or any other falsy value (e.g. "") disables disk caching.
-        self.cache_dir = _resolve_cache_dir(cache_dir)
-        # Create the directory up front so later writes never race on it.
-        if self.cache_dir:
-            self.cache_dir.mkdir(parents=True, exist_ok=True)
-
-        # Store the TTL in seconds because that is what ``time.time()`` returns.
-        self.cache_ttl_seconds = cache_ttl_hours * 3600.0
         self.timeout = timeout
         if session is None:
             session = requests.Session()
@@ -868,19 +757,20 @@ class EIA:
             session.headers["User-Agent"] = _USER_AGENT
         self.session = session
 
-        # Client-side throttle between network requests (never for cache hits);
-        # the first request never waits. RATE_LIMIT is a hard ceiling: a faster
-        # rate raises RateLimitError here, and ``None`` means the limit's rate.
+        # Client-side throttle between network requests; the first request
+        # never waits. RATE_LIMIT is a hard ceiling: a faster rate raises
+        # RateLimitError here, and ``None`` means the limit's rate.
         self._throttler = Throttle(
             requests_per_second, _log, limit=RATE_LIMIT, key=_HOST
         )
 
-        # In-memory memoisation of route metadata so repeated lookups (e.g. the
-        # automatic data-column discovery in ``get_data``) are free per process.
+        # In-memory memo of route metadata for the life of this client, so the
+        # automatic data-column discovery in ``get_data`` does not repeat the
+        # metadata request on every call. Nothing is written to disk.
         self._meta_cache: dict[str, dict[str, Any]] = {}
 
     # ------------------------------------------------------------------ #
-    # HTTP + cache
+    # HTTP
     # ------------------------------------------------------------------ #
     @staticmethod
     def _normalize_route(route: str) -> str:
@@ -902,35 +792,13 @@ class EIA:
         """
         return _norm_route(route)
 
-    def _cache_path(
-        self, endpoint: str, params: Sequence[tuple[str, str]]
-    ) -> Path | None:
-        """
-        Return the on-disk cache path for a request, or ``None`` when disabled.
-
-        The filename is a SHA-256 digest of the endpoint plus the request
-        parameters with the API key stripped out, so the secret never influences
-        (or leaks into) the cache key and two callers with different keys share
-        the same cached payload.
-
-        Args:
-            endpoint (str): The route path being requested (below the base URL).
-            params (Sequence[tuple[str, str]]): The request parameters as
-                (name, value) pairs, including the ``api_key`` pair.
-
-        Returns:
-            Path | None: The cache file path, or ``None`` if caching is disabled.
-        """
-        return _cache_path(self.cache_dir, endpoint, params)
-
     def _request(
         self, endpoint: str, params: Sequence[tuple[str, str]]
     ) -> dict[str, Any]:
         """
         Perform one GET against the API and return its ``response`` object.
 
-        Serves a fresh cached payload when one exists within the TTL; otherwise
-        calls the API, persists the payload and returns it. EIA reports problems
+        Every call goes to the API; nothing is stored. EIA reports problems
         as a top-level ``error`` field (e.g. a missing or invalid key) rather
         than always via the HTTP status, so that is checked explicitly and turned
         into a clear exception.
@@ -949,14 +817,6 @@ class EIA:
         Raises:
             RuntimeError: If the API returns an ``error`` field.
         """
-        cache = _disk_cache(self.cache_dir, self.cache_ttl_seconds)
-        # Reuse the cached copy while it is still within its freshness window.
-        hit, cached = cache.get(endpoint, params)
-        if hit:
-            cached_response: dict[str, Any] = cached["response"]
-            return cached_response
-
-        # Only real network requests are throttled; cache hits returned above.
         # The retry helper waits on the throttle before every attempt, retries
         # 429/5xx answers and transport failures, and honours Retry-After.
         _log.debug("GET %s %s", endpoint, _loggable(params))
@@ -986,7 +846,6 @@ class EIA:
             error = _redacted(exc)
             raise error from None
 
-        cache.put(endpoint, params, _without_key(payload))
         response: dict[str, Any] = payload["response"]
         return response
 
@@ -1770,9 +1629,8 @@ class AsyncEIA:
     inspection and :meth:`get_data` (with the same automatic pagination, facet
     encoding, number coercion and parsed ``date`` column) — but every network
     method is a coroutine, so many datasets can be fetched concurrently with
-    ``asyncio.gather``. On-disk response caching and client-side throttling behave
-    exactly as in the sync client, and the two share their cache directory and
-    file format.
+    ``asyncio.gather``. Client-side throttling behaves exactly as in the sync
+    client, and the two share one request budget.
 
     Use it as an async context manager so the underlying HTTP client is closed
     cleanly (or call :meth:`aclose` yourself)::
@@ -1787,11 +1645,6 @@ class AsyncEIA:
 
     Args:
         api_key (str | None): EIA API key; falls back to ``EIA_API_KEY``.
-        cache_dir (str | Path | _DefaultCacheDir | None): Directory used to
-            cache raw API responses. The default, :data:`~eia_api.DEFAULT_CACHE_DIR`,
-            means ``~/.cache/eia_api`` (resolved when the client is built).
-            ``None`` (or ``""``) disables the on-disk cache.
-        cache_ttl_hours (float): Freshness window for cached responses.
         timeout (float): Per-request timeout in seconds.
         requests_per_second (float | None): Network-request rate, at most that
             of :data:`RATE_LIMIT`; ``None`` (the default) for the limit's rate.
@@ -1803,8 +1656,6 @@ class AsyncEIA:
     def __init__(
         self,
         api_key: str | None = None,
-        cache_dir: str | Path | _DefaultCacheDir | None = DEFAULT_CACHE_DIR,
-        cache_ttl_hours: float = 24.0,
         timeout: float = 60.0,
         requests_per_second: float | None = None,
         client: httpx.AsyncClient | None = None,
@@ -1814,10 +1665,6 @@ class AsyncEIA:
 
         Args:
             api_key (str | None): API key, or ``None`` to read ``EIA_API_KEY``.
-            cache_dir (str | Path | _DefaultCacheDir | None): Cache directory;
-                :data:`~eia_api.DEFAULT_CACHE_DIR` for ``~/.cache/eia_api``, ``None``
-                (or ``""``) to disable disk caching.
-            cache_ttl_hours (float): Freshness window for cached responses.
             timeout (float): Per-request timeout in seconds.
             requests_per_second (float | None): Network-request rate, at most
                 that of :data:`RATE_LIMIT`; ``None`` for the limit's rate.
@@ -1825,10 +1672,6 @@ class AsyncEIA:
         """
         self.api_key = api_key or os.environ.get(_ENV_KEY)
         _register_secret(self.api_key)
-        self.cache_dir = _resolve_cache_dir(cache_dir)
-        if self.cache_dir:
-            self.cache_dir.mkdir(parents=True, exist_ok=True)
-        self.cache_ttl_seconds = cache_ttl_hours * 3600.0
         self.timeout = timeout
         # Same limit and key as the sync client, so both share one budget.
         self._throttler = AsyncThrottle(
@@ -1887,10 +1730,9 @@ class AsyncEIA:
         """
         Perform one async GET against the API and return its ``response`` object.
 
-        The sync/async twin of :meth:`EIA._request`: it serves a fresh cached
-        payload when one exists within the TTL; otherwise throttles, calls the
+        The sync/async twin of :meth:`EIA._request`: it throttles, calls the
         API over httpx, surfaces the API's top-level ``error`` field as a clear
-        exception, persists the payload and returns it. HTTP errors are
+        exception and returns the payload's ``response``. HTTP errors are
         re-raised with the key masked, as in the sync client.
 
         Args:
@@ -1905,16 +1747,9 @@ class AsyncEIA:
         Raises:
             RuntimeError: If the API returns an ``error`` field.
         """
-        cache = _disk_cache(self.cache_dir, self.cache_ttl_seconds)
-        hit, cached = cache.get(endpoint, params)
-        if hit:
-            cached_response: dict[str, Any] = cached["response"]
-            return cached_response
-
         if self._client is None:
             self._client = httpx.AsyncClient(headers={"User-Agent": _USER_AGENT})
             self._owns_client = True
-        # Only real network requests are throttled; cache hits returned above.
         # The retry helper awaits the throttle before every attempt.
         _log.debug("GET %s %s", endpoint, _loggable(params))
         try:
@@ -1941,7 +1776,6 @@ class AsyncEIA:
             error = _redacted(exc)
             raise error from None
 
-        cache.put(endpoint, params, _without_key(payload))
         response: dict[str, Any] = payload["response"]
         return response
 
@@ -2243,14 +2077,13 @@ class _Cli:
     and print its attributes instead of the data.
 
     The constructor's parameters become global flags, accepted with any
-    command: ``--no-cache``, ``--log-level`` and ``--log-file``.
+    command: ``--log-level`` and ``--log-file``.
     """
 
     def __init__(
         self,
         log_level: str = "WARNING",
         log_file: str | None = None,
-        no_cache: bool = False,
     ) -> None:
         """
         Set up CLI logging and a default :class:`EIA` client.
@@ -2263,11 +2096,9 @@ class _Cli:
                 stderr, so command output on stdout stays clean.
             log_file (str | None): Append a full DEBUG log with timestamps to
                 this file. A bare filename is written into ``outputs/``.
-            no_cache (bool): Disable the on-disk response cache (``--no-cache``);
-                by default responses are cached in the default directory.
         """
         _configure_logging(log_level, self._resolve_out(log_file) if log_file else None)
-        self._eia = EIA(cache_dir=None) if no_cache else EIA()
+        self._eia = EIA()
 
     def browse(self, route: str = "") -> str:
         """
@@ -2666,7 +2497,7 @@ def _keep_codes_as_text() -> None:
 
 
 #: Every boolean CLI parameter, pinned to ``True`` when given bare.
-_BOOL_FLAGS = ("no_cache", "tidy")
+_BOOL_FLAGS = ("tidy",)
 
 
 def _bind_bool_flags(argv: list[str]) -> list[str]:
@@ -2674,8 +2505,7 @@ def _bind_bool_flags(argv: list[str]) -> list[str]:
     Pin each bare boolean flag to ``True`` wherever it appears on the command line.
 
     Fire lets a bare ``--flag`` take the next word as its value, so in
-    ``eia-api --no-cache browse`` the subcommand would be swallowed, and in
-    ``eia-api update-csv --tidy out.csv ...`` the path would. Every flag in
+    ``eia-api update-csv --tidy out.csv ...`` the path would be swallowed. Every flag in
     :data:`_BOOL_FLAGS` is bound explicitly. Arguments after a standalone
     ``--`` are left untouched.
 

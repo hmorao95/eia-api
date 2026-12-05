@@ -84,7 +84,7 @@ hour, and suspends a key for a while when they do not. This client therefore
 sends at most **2 requests per second** (`eia_api.RATE_LIMIT`), its own choice.
 
 - Every network request waits its turn: pages, metadata calls, retries and
-  concurrent async tasks. Cache hits never wait.
+  concurrent async tasks, and the same call repeated.
 - All clients in one process share the budget, sync and async alike.
 - `requests_per_second=None` (the default) means 2 per second. A smaller number
   slows down, e.g. `EIA(requests_per_second=0.5)`. A larger one raises
@@ -104,7 +104,7 @@ eia = EIA(requests_per_second=0.5)  # one request every 2 s
 For concurrent fetches, use {py:class}`~eia_api.AsyncEIA` (also reachable as
 `EIA.AsyncAPI`), the [httpx](https://www.python-httpx.org/)-backed counterpart to
 {py:class}`~eia_api.EIA`. It mirrors the read surface as coroutines, with the
-same pagination, caching and throttling, and works as an async context manager.
+same pagination and throttling, and works as an async context manager.
 
 ```python
 import asyncio
@@ -121,34 +121,10 @@ async def main():
 gas, power = asyncio.run(main())
 ```
 
-## Caching
-
-Raw API responses are cached on disk for 24 hours (`cache_ttl_hours`). Where
-is set by `cache_dir`:
-
-| `cache_dir` | Cache |
-|---|---|
-| omitted, or `DEFAULT_CACHE_DIR` | `~/.cache/eia_api` (the home directory is looked up when the client is built) |
-| `None` (or `""`) | off: nothing is read from or written to disk |
-| a path | that directory (created if missing) |
-
-```python
-from eia_api import DEFAULT_CACHE_DIR, EIA
-
-EIA()  # ~/.cache/eia_api
-EIA(cache_dir=DEFAULT_CACHE_DIR)  # the same, explicitly
-EIA(cache_dir=None)  # no disk cache
-EIA(cache_dir="data/cache")  # a cache of your own
-```
-
-`AsyncEIA` takes the same values and shares the cache with `EIA`. On the
-command line the default directory is used; `--no-cache` (before or after the
-command) turns the cache off: `eia-api --no-cache browse`.
-
 ## Logging
 
 The library logs to the `eia_api` logger and stays silent until you attach a
-handler. Requests, cache hits, throttle sleeps and each page go out at `DEBUG`;
+handler. Requests, throttle sleeps and each page go out at `DEBUG`;
 one summary line per fetch, export or incremental update goes out at `INFO`. The
 API key is never logged: it is left out of the package's own lines, and masked
 as `***` in the URLs that `urllib3` and `httpx` log.

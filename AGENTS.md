@@ -79,18 +79,19 @@ wrong for a case, add a narrowly-scoped ignore with a comment explaining why.
 - **Exceptions**: assign the message to a `msg` variable, then `raise` (ruff
   `EM`). User-facing messages are fine.
 - **HTTP**: every request goes through the single `EIA._request` choke point,
-  which handles caching and the API's top-level `error` field. Tests mock that
+  which handles the API's top-level `error` field. Tests mock that
   method (or `session.get`); never hit the network in tests.
-- **Secrets**: the API key is never logged, written to a file, or included in a
-  cache filename (the cache key strips it out). Keep it that way.
-- **Cache directory**: every client's `cache_dir` defaults to the
-  `DEFAULT_CACHE_DIR` sentinel, which `_resolve_cache_dir` maps to
-  `~/.cache/eia_api` when the client is built (never at import); `None` (or
-  any falsy value) disables the disk cache. Internal code that wants no cache
-  passes `cache_dir=None` (as the CLI's `--no-cache` does).
+- **Secrets**: the API key is never logged or written to a file. Keep it that
+  way.
+- **No response cache**: the package keeps no copy of API answers on disk;
+  every call goes to the API (provider terms restrict storing their content).
+  Do not add one back. The only memo is the per-client, in-memory route
+  metadata (`_meta_cache`), which saves a metadata request on every
+  `get_data` call. Files are written only when the user asks (`to_*`,
+  `update_csv`, `--out`).
 - **Line length**: formatter targets 88; `E501` allows up to 150.
 - **Imports**: fire is imported lazily (inside wrapkit's CLI helpers) on purpose.
-- **Shared plumbing**: logging and redaction, the disk cache, the throttle,
+- **Shared plumbing**: logging and redaction, the throttle,
   tidy/polars helpers, incremental updates, writers and Fire helpers come from
   [wrapkit](https://github.com/hmorao95/wrapkit), pinned by tag in
   `pyproject.toml`. Fix shared bugs there, release a tag, then bump the pin.
@@ -101,9 +102,6 @@ wrong for a case, add a narrowly-scoped ignore with a comment explaining why.
   or stub `session.get` with a fake response. See the `client` fixture and
   `_fake_request` in `tests/test_eia_api.py`.
 - CLI tests drive fire directly: `fire.Fire(cli, command=[...])`.
-- Tests never touch the real home directory: the autouse `home` fixture in
-  `tests/conftest.py` points `Path.home()` at a fresh temporary directory for
-  every test (request `home` to inspect it).
 - Add tests for every new behavior; keep coverage healthy.
 
 ## Dependencies
