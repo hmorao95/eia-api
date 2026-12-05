@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- **Breaking:** Python 3.12 is now the minimum supported version (3.10 reached
+  end of life in October 2026); 3.10 and 3.11 users keep the last release that
+  supports them (0.4.3). CI runs on 3.12.
+- Lock refreshed; soupsieve 4.x (security fixes).
 - README: "Data source & license" becomes "Data and terms". It drops the
   wrong "Data ©" wording (EIA data are public domain), says the MIT License
   covers the code only, gives EIA's credit line and links EIA's copyright page
