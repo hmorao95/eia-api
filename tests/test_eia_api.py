@@ -178,19 +178,16 @@ _ROUTE = "electricity/retail-sales"
 
 
 @pytest.fixture
-def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> EIA:
+def client(monkeypatch: pytest.MonkeyPatch) -> EIA:
     """Return a client whose HTTP layer is replaced by the synthetic API."""
-    eia = EIA(api_key="test-key", cache_dir=tmp_path)
+    eia = EIA(api_key="test-key")
     monkeypatch.setattr(eia, "_request", _fake_request)
     return eia
 
 
 @pytest.fixture
-def cli(client: EIA, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> eia_core._Cli:
+def cli(client: EIA) -> eia_core._Cli:
     """The Fire CLI facade, bound to the mocked client."""
-    # The facade builds a default client first, whose cache dir lives under
-    # the home directory; point that at tmp_path so tests never touch it.
-    monkeypatch.setattr(Path, "home", lambda: tmp_path)
     facade = eia_core._Cli()
     facade._eia = client  # swap the real client for the offline mock
     return facade
@@ -276,7 +273,7 @@ def test_params_without_key_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     """A missing API key raises a helpful error before any request."""
     # An empty key falls back to EIA_API_KEY, so unset it for this test.
     monkeypatch.delenv("EIA_API_KEY", raising=False)
-    eia = EIA(api_key="", cache_dir="")
+    eia = EIA(api_key="")
     with pytest.raises(ValueError, match="No EIA API key"):
         eia._params()
 
@@ -284,7 +281,7 @@ def test_params_without_key_raises(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_api_key_read_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """The client falls back to the EIA_API_KEY environment variable."""
     monkeypatch.setenv("EIA_API_KEY", "from-env")
-    assert EIA(cache_dir="").api_key == "from-env"
+    assert EIA().api_key == "from-env"
 
 
 # --------------------------------------------------------------------------- #
@@ -478,7 +475,7 @@ def test_async_get_data_pages_never_repeat_or_skip_tied_rows(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The async client pages tied rows without repeats or gaps too."""
-    eia = eia_core.AsyncEIA(api_key="test-key", cache_dir="")
+    eia = eia_core.AsyncEIA(api_key="test-key")
 
     async def _areq(endpoint: str, params: list[tuple[str, str]]) -> dict[str, Any]:
         return _unstable_request(endpoint, list(params))
@@ -523,24 +520,25 @@ def test_get_data_sort_appends_period_and_facets(
 
 
 # --------------------------------------------------------------------------- #
-# HTTP and disk cache
+# HTTP
 # --------------------------------------------------------------------------- #
 
 
 def test_request_raises_on_api_error(monkeypatch: pytest.MonkeyPatch) -> None:
     """A top-level ``error`` field becomes a clear RuntimeError."""
-    eia = EIA(api_key="bad", cache_dir=None)  # None disables the disk cache
+    eia = EIA(api_key="bad")
     payload = {"error": "invalid or missing api_key", "code": 403}
     monkeypatch.setattr(eia.session, "get", lambda *a, **k: _FakeResponse(payload))
     with pytest.raises(RuntimeError, match="invalid or missing api_key"):
         eia._request("electricity", eia._params())
 
 
-def test_disk_cache_avoids_second_http_hit(
+def test_repeat_request_always_calls_the_api(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """A cached response on disk is reused instead of re-requesting."""
-    eia = EIA(api_key="k", cache_dir=tmp_path)
+    """A repeated request goes to the API again and writes nothing to disk."""
+    monkeypatch.chdir(tmp_path)
+    eia = EIA(api_key="k")
     payload = {"response": {"id": "electricity", "routes": []}}
     calls = {"n": 0}
 
@@ -550,16 +548,17 @@ def test_disk_cache_avoids_second_http_hit(
 
     monkeypatch.setattr(eia.session, "get", _fake_get)
     first = eia._request("electricity", eia._params())
-    second = eia._request("electricity", eia._params())  # served from disk
+    second = eia._request("electricity", eia._params())  # asked again
     assert first == second
-    assert calls["n"] == 1
+    assert calls["n"] == 2
+    assert not any(tmp_path.iterdir())
 
 
 def test_default_session_sends_package_user_agent(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A session the client creates sends the package User-Agent, not requests'."""
-    eia = EIA(api_key="k", cache_dir="")
+    eia = EIA(api_key="k")
     sent: list[str | bytes] = []
 
     def _fake_send(prepared: requests.PreparedRequest, **_k: Any) -> _FakeResponse:
@@ -578,7 +577,7 @@ def test_caller_session_headers_left_untouched() -> None:
     session = requests.Session()
     session.headers["User-Agent"] = "my-proxy-agent/2.0"
     before = dict(session.headers)
-    eia = EIA(api_key="k", cache_dir="", session=session)
+    eia = EIA(api_key="k", session=session)
     assert eia.session is session
     assert dict(session.headers) == before
 
@@ -590,7 +589,7 @@ def test_caller_session_headers_left_untouched() -> None:
 
 def _async_client(monkeypatch: pytest.MonkeyPatch) -> eia_core.AsyncEIA:
     """An AsyncEIA whose ``_request`` is the offline synthetic API."""
-    eia = eia_core.AsyncEIA(api_key="test-key", cache_dir="")
+    eia = eia_core.AsyncEIA(api_key="test-key")
 
     async def _areq(endpoint: str, params: list[tuple[str, str]]) -> dict[str, Any]:
         return _fake_request(endpoint, list(params))
@@ -606,19 +605,19 @@ def test_async_api_alias() -> None:
 
 def test_async_owns_client_by_default() -> None:
     """A client created without an httpx client owns (and will close) one."""
-    assert eia_core.AsyncEIA(api_key="k", cache_dir="")._owns_client is True
+    assert eia_core.AsyncEIA(api_key="k")._owns_client is True
 
 
 def test_async_aclose_without_client_is_noop() -> None:
     """Closing before any request was made is a harmless no-op."""
-    asyncio.run(eia_core.AsyncEIA(api_key="k", cache_dir="").aclose())
+    asyncio.run(eia_core.AsyncEIA(api_key="k").aclose())
 
 
 def test_async_default_client_sends_package_user_agent(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The lazily-created httpx client sends the package User-Agent too."""
-    eia = eia_core.AsyncEIA(api_key="k", cache_dir="")
+    eia = eia_core.AsyncEIA(api_key="k")
     sent: list[str] = []
 
     async def _fake_send(
@@ -1148,27 +1147,29 @@ def test_cli_omitted_bounds_stay_none(
     assert kwargs["end"] is None
 
 
-def test_cli_bare_number_bounds_share_the_library_cache(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+def test_cli_bare_number_bounds_match_the_library_request(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A CLI call with ``--start 2024`` is served from the library call's cache."""
-    eia = EIA(api_key="k", cache_dir=tmp_path)
-    calls = {"n": 0}
+    """A CLI call with ``--start 2024`` sends the same requests as the library."""
+    eia = EIA(api_key="k")
+    sent: list[list[tuple[str, str]]] = []
 
     def _fake_get(_url: str, params: list[tuple[str, str]], **_k: Any) -> _FakeResponse:
-        calls["n"] += 1
+        sent.append(list(params))
         endpoint = _url.removeprefix(eia_core._BASE_URL).strip("/")
         return _FakeResponse({"response": _fake_request(endpoint, params)})
 
     monkeypatch.setattr(eia.session, "get", _fake_get)
     eia.get_data(_ROUTE, data="price", start="2024")
-    after_library = calls["n"]
+    library = list(sent)
+    eia._meta_cache.clear()  # make the CLI fetch the metadata again too
+    sent.clear()
     facade = eia_core._Cli.__new__(eia_core._Cli)
     facade._eia = eia
     fire.Fire(
         facade, command=["get_data", _ROUTE, "--data", "price", "--start", "2024"]
     )
-    assert calls["n"] == after_library
+    assert sent == library
 
 
 def test_cli_out_defaults_to_outputs_folder(
@@ -1224,9 +1225,9 @@ def _reset_package_logger() -> Iterator[None]:
 def test_request_logs_without_the_key(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Request, cache and status lines are logged, and the key never is."""
+    """Request and status lines are logged, and the key never is."""
     canary = "super-canary-key-123"
-    eia = EIA(api_key=canary, cache_dir="", requests_per_second=None)
+    eia = EIA(api_key=canary, requests_per_second=None)
     monkeypatch.setattr(
         eia.session, "get", lambda *a, **k: _FakeResponse({"response": {}})
     )
@@ -1237,29 +1238,10 @@ def test_request_logs_without_the_key(
     assert canary not in caplog.text
 
 
-def test_cache_file_never_holds_the_key(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """EIA echoes the key under request.params; it is dropped before caching."""
-    canary = "cache-canary-key-789"
-    eia = EIA(api_key=canary, cache_dir=tmp_path, requests_per_second=None)
-    payload = {
-        "response": {"total": 0},
-        "request": {"command": "/v2/electricity/", "params": {"api_key": canary}},
-    }
-    monkeypatch.setattr(eia.session, "get", lambda *a, **k: _FakeResponse(payload))
-    assert eia._request("electricity", eia._params()) == {"total": 0}
-    files = list(tmp_path.glob("*.json"))
-    assert len(files) == 1
-    text = files[0].read_text("utf-8")
-    assert canary not in text
-    assert '"command"' in text  # the rest of the echo is kept
-
-
 def test_transport_error_masks_the_key(monkeypatch: pytest.MonkeyPatch) -> None:
     """A requests error, whose message quotes the URL, comes out with the key masked."""
     canary = "error-canary-key-321"
-    eia = EIA(api_key=canary, cache_dir="", requests_per_second=None)
+    eia = EIA(api_key=canary, requests_per_second=None)
 
     def _fail(*_a: Any, **_k: Any) -> None:
         """Raise the kind of error a dead network gives, URL and key included."""
@@ -1278,7 +1260,7 @@ def test_transport_error_masks_the_key(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_async_http_status_error_masks_the_key(monkeypatch: pytest.MonkeyPatch) -> None:
     """An httpx status error, which quotes the URL, comes out with the key masked."""
     canary = "async-canary-key-654"
-    eia = eia_core.AsyncEIA(api_key=canary, cache_dir="", requests_per_second=None)
+    eia = eia_core.AsyncEIA(api_key=canary, requests_per_second=None)
 
     async def _fake_send(
         self: httpx.AsyncClient, request: httpx.Request, **_k: Any
@@ -1301,20 +1283,6 @@ def test_async_http_status_error_masks_the_key(monkeypatch: pytest.MonkeyPatch) 
     assert "api_key=***" in str(info.value)
 
 
-def test_cache_hit_is_logged(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    """A response served from the disk cache says so at DEBUG."""
-    eia = EIA(api_key="k", cache_dir=tmp_path, requests_per_second=None)
-    monkeypatch.setattr(
-        eia.session, "get", lambda *a, **k: _FakeResponse({"response": {}})
-    )
-    eia._request("electricity", eia._params())
-    with caplog.at_level(logging.DEBUG, logger="eia_api"):
-        eia._request("electricity", eia._params())
-    assert "Cache hit: electricity" in caplog.text
-
-
 @pytest.mark.parametrize(
     "logger_name", ["urllib3.connectionpool", "urllib3.util.retry", "httpx"]
 )
@@ -1323,7 +1291,7 @@ def test_http_library_logs_are_redacted(
 ) -> None:
     """URLs that urllib3/httpx log with the key in the query come out masked."""
     canary = "another-canary-456"
-    EIA(api_key=canary, cache_dir="")
+    EIA(api_key=canary)
     with caplog.at_level(logging.DEBUG, logger=logger_name):
         logging.getLogger(logger_name).info(
             "GET https://api.eia.gov/v2/?api_key=%s", canary
@@ -1441,7 +1409,7 @@ def test_redaction_masks_registered_key_outside_urls(
 ) -> None:
     """A registered key is masked even when it is not in a query string."""
     canary = "plain-text-canary-789"
-    EIA(api_key=canary, cache_dir="")
+    EIA(api_key=canary)
     with caplog.at_level(logging.DEBUG, logger="eia_api"):
         logging.getLogger("eia_api").debug("oops, key was %s", canary)
     assert canary not in caplog.text
@@ -1450,7 +1418,7 @@ def test_redaction_masks_registered_key_outside_urls(
 
 def test_short_keys_are_not_registered() -> None:
     """A tiny key is not masked as plain text, which would mangle other words."""
-    EIA(api_key="k", cache_dir="")
+    EIA(api_key="k")
     assert "k" not in eia_core._REDACT_FILTER.secrets
 
 
@@ -1584,7 +1552,7 @@ def _tidy_request(
 @pytest.fixture
 def tclient(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> EIA:
     """A client whose synthetic API also serves the multi-measure routes."""
-    eia = EIA(api_key="test-key", cache_dir=tmp_path / "cache")
+    eia = EIA(api_key="test-key")
     rows = {
         _MULTI: _MULTI_ROWS,
         _PLANT_ROUTE: _PLANT_ROWS,
@@ -1879,68 +1847,22 @@ def test_cli_update_csv_tidy(cli: eia_core._Cli, tmp_path: Path) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# cache_dir: DEFAULT_CACHE_DIR (the default) versus None (no cache)
+# No response cache: every call goes to the API
 # --------------------------------------------------------------------------- #
 
 _CLIENT_CLASSES = [EIA, eia_core.AsyncEIA]
 _ClientClass = type[EIA] | type[eia_core.AsyncEIA]
 
 
-def test_default_cache_dir_is_exported() -> None:
-    """The sentinel is public, and it is the constructors' default."""
-    import eia_api
-
-    assert eia_api.DEFAULT_CACHE_DIR is eia_core.DEFAULT_CACHE_DIR
-    assert "DEFAULT_CACHE_DIR" in eia_api.__all__
-    assert repr(eia_api.DEFAULT_CACHE_DIR) == "DEFAULT_CACHE_DIR"
-
-
 @pytest.mark.parametrize("cls", _CLIENT_CLASSES)
-def test_no_cache_dir_argument_uses_default_dir(cls: _ClientClass, home: Path) -> None:
-    """Omitting ``cache_dir`` caches under ``~/.cache/eia_api`` (patched home)."""
-    client = cls(api_key="k")
-    assert client.cache_dir == home / ".cache" / "eia_api"
-    assert client.cache_dir.is_dir()
-
-
-@pytest.mark.parametrize("cls", _CLIENT_CLASSES)
-def test_default_cache_dir_sentinel_uses_default_dir(
-    cls: _ClientClass, home: Path
-) -> None:
-    """Passing ``DEFAULT_CACHE_DIR`` explicitly is the same as omitting it."""
-    client = cls(api_key="k", cache_dir=eia_core.DEFAULT_CACHE_DIR)
-    assert client.cache_dir == home / ".cache" / "eia_api"
-
-
-def test_default_cache_dir_resolved_per_client(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """The home directory is looked up when a client is built, not at import."""
-    for name in ("first", "second"):
-        monkeypatch.setattr(Path, "home", lambda name=name: tmp_path / name)
-        assert EIA(api_key="k").cache_dir == tmp_path / name / ".cache" / "eia_api"
-
-
-@pytest.mark.parametrize("cls", _CLIENT_CLASSES)
-@pytest.mark.parametrize("off", [None, ""])
-def test_none_or_empty_cache_dir_disables_cache(
-    cls: _ClientClass, off: str | None, home: Path
-) -> None:
-    """``None`` (and, as before, ``""``) turns the cache off: no dir is created."""
-    assert cls(api_key="k", cache_dir=off).cache_dir is None
-    assert not any(home.iterdir())
-
-
-@pytest.mark.parametrize("cls", _CLIENT_CLASSES)
-def test_explicit_cache_dir_is_used(
-    cls: _ClientClass, tmp_path: Path, home: Path
-) -> None:
-    """A path (``str`` or ``Path``) is used as given and created."""
-    target = tmp_path / "explicit"
-    assert cls(api_key="k", cache_dir=target).cache_dir == target
-    assert cls(api_key="k", cache_dir=str(target)).cache_dir == target
-    assert target.is_dir()
-    assert not any(home.iterdir())
+@pytest.mark.parametrize("name", ["cache_dir", "cache_ttl_hours"])
+def test_cache_arguments_are_gone(cls: _ClientClass, name: str) -> None:
+    """The removed cache arguments are rejected, and the sentinel is gone."""
+    kwargs: dict[str, Any] = {name: None}
+    with pytest.raises(TypeError, match=name):
+        cls(api_key="k", **kwargs)
+    assert not hasattr(eia_api, "DEFAULT_CACHE_DIR")
+    assert not hasattr(eia_core, "DEFAULT_CACHE_DIR")
 
 
 _PAYLOAD = {"response": {"id": "electricity", "routes": []}}
@@ -1986,61 +1908,33 @@ def _async_fetch_twice(monkeypatch: pytest.MonkeyPatch, eia: eia_core.AsyncEIA) 
     return len(calls)
 
 
-def test_sync_cache_dir_none_writes_nothing(
-    monkeypatch: pytest.MonkeyPatch, home: Path
+def test_sync_repeat_calls_write_nothing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """With ``cache_dir=None`` every call hits the network and nothing is written."""
-    eia = EIA(api_key="k", cache_dir=None, requests_per_second=None)
-    assert _sync_fetch_twice(monkeypatch, eia) == 2
-    assert not any(home.rglob("*"))
-
-
-def test_sync_default_cache_writes_under_home(
-    monkeypatch: pytest.MonkeyPatch, home: Path
-) -> None:
-    """By default the response is cached in the default dir and reused."""
+    """Every sync call hits the network and nothing is written under home."""
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
     eia = EIA(api_key="k", requests_per_second=None)
-    assert _sync_fetch_twice(monkeypatch, eia) == 1
-    assert len(list((home / ".cache" / "eia_api").glob("*.json"))) == 1
+    assert _sync_fetch_twice(monkeypatch, eia) == 2
+    assert not any(tmp_path.rglob("*"))
 
 
-def test_async_cache_dir_none_writes_nothing(
-    monkeypatch: pytest.MonkeyPatch, home: Path
+def test_async_repeat_calls_write_nothing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """The async client with ``cache_dir=None`` writes no cache either."""
-    eia = eia_core.AsyncEIA(api_key="k", cache_dir=None, requests_per_second=None)
-    assert _async_fetch_twice(monkeypatch, eia) == 2
-    assert not any(home.rglob("*"))
-
-
-def test_async_default_cache_writes_under_home(
-    monkeypatch: pytest.MonkeyPatch, home: Path
-) -> None:
-    """The async client caches in the default dir by default."""
+    """Every async call hits the network and nothing is written under home."""
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
     eia = eia_core.AsyncEIA(api_key="k", requests_per_second=None)
-    assert _async_fetch_twice(monkeypatch, eia) == 1
-    assert len(list((home / ".cache" / "eia_api").glob("*.json"))) == 1
+    assert _async_fetch_twice(monkeypatch, eia) == 2
+    assert not any(tmp_path.rglob("*"))
 
 
-@pytest.mark.parametrize(
-    ("command", "cached"),
-    [
-        (["browse"], True),
-        (["--no-cache", "browse"], False),
-        (["--no_cache", "browse"], False),
-        (["browse", "--no-cache"], False),
-        (["--log-level", "INFO", "--no-cache", "browse"], False),
-        (["--no-cache", "--log-level", "INFO", "browse"], False),
-    ],
-)
-def test_cli_caches_by_default_and_no_cache_disables(
+@pytest.mark.parametrize("command", [["browse"], ["--log-level", "INFO", "browse"]])
+def test_cli_builds_a_default_client(
     command: list[str],
-    cached: bool,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    home: Path,
 ) -> None:
-    """The CLI caches in the default dir unless ``--no-cache`` (anywhere) is given."""
+    """The CLI builds one default client, with global flags before the command."""
     monkeypatch.setenv("EIA_API_KEY", "k")
     built: list[EIA] = []
 
@@ -2059,21 +1953,18 @@ def test_cli_caches_by_default_and_no_cache_disables(
     monkeypatch.setattr(sys, "argv", ["eia-api", *command])
     eia_core.main()
     assert "electricity" in capsys.readouterr().out
-    (client,) = built
-    default = home / ".cache" / "eia_api"
-    assert client.cache_dir == (default if cached else None)
-    assert default.is_dir() is cached
+    assert len(built) == 1
 
 
 def test_bind_bool_flags_leaves_fire_flags_alone() -> None:
     """Only bare boolean flags before ``--`` are rewritten."""
-    argv = ["--no-cache", "browse", "--tidy", "--", "--no-cache"]
+    argv = ["update-csv", "--tidy", "out.csv", "--", "--tidy"]
     assert eia_core._bind_bool_flags(argv) == [
-        "--no_cache=True",
-        "browse",
+        "update-csv",
         "--tidy=True",
+        "out.csv",
         "--",
-        "--no-cache",
+        "--tidy",
     ]
 
 
@@ -2121,7 +2012,7 @@ def test_main_reports_unparsable_facets_cleanly(
     monkeypatch.setattr(
         EIA, "_request", lambda _self, endpoint, params: _fake_request(endpoint, params)
     )
-    argv = ["eia-api", "--no-cache", "get-data", _ROUTE, "--data", "price"]
+    argv = ["eia-api", "get-data", _ROUTE, "--data", "price"]
     monkeypatch.setattr(sys, "argv", [*argv, "--facets", "{stateid: [CO, TX}"])
     with pytest.raises(SystemExit) as excinfo:
         eia_core.main()
@@ -2169,7 +2060,7 @@ def test_main_bare_tidy_does_not_swallow_the_path(
         EIA, "_request", lambda _self, endpoint, params: _fake_request(endpoint, params)
     )
     out = tmp_path / "out.csv"
-    argv = ["eia-api", "--no-cache", "update-csv", "--tidy", str(out), _ROUTE]
+    argv = ["eia-api", "update-csv", "--tidy", str(out), _ROUTE]
     monkeypatch.setattr(sys, "argv", [*argv, "--data", "price"])
     eia_core.main()
     written = pd.read_csv(out)
@@ -2282,29 +2173,29 @@ def test_rate_limit_constant() -> None:
 @pytest.mark.parametrize("rate", [None, 0])
 def test_default_and_none_rate_is_the_limit(cls: type[Any], rate: float | None) -> None:
     """The default, ``None`` and ``0`` all mean the limit's rate: never unthrottled."""
-    eia = cls(api_key="k", cache_dir="", requests_per_second=rate)
+    eia = cls(api_key="k", requests_per_second=rate)
     assert eia._throttler.interval == pytest.approx(eia_core.RATE_LIMIT.interval)
-    assert cls(api_key="k", cache_dir="")._throttler.interval == pytest.approx(0.5)
+    assert cls(api_key="k")._throttler.interval == pytest.approx(0.5)
 
 
 @pytest.mark.parametrize("cls", [EIA, eia_core.AsyncEIA])
 def test_faster_rate_raises(cls: type[Any]) -> None:
     """Asking for more than the limit fails when the client is built."""
     with pytest.raises(RateLimitError, match="exceeds the provider's limit"):
-        cls(api_key="k", cache_dir="", requests_per_second=9.0)
+        cls(api_key="k", requests_per_second=9.0)
 
 
 @pytest.mark.parametrize("cls", [EIA, eia_core.AsyncEIA])
 def test_slower_rate_is_kept(cls: type[Any]) -> None:
     """A rate below the limit is honoured as given."""
-    eia = cls(api_key="k", cache_dir="", requests_per_second=0.25)
+    eia = cls(api_key="k", requests_per_second=0.25)
     assert eia._throttler.interval == pytest.approx(4.0)
 
 
 def test_sync_and_async_share_one_budget(clock: _Clock) -> None:
     """Every client in the process draws on the api.eia.gov budget."""
-    first = EIA(api_key="k", cache_dir="")
-    second = eia_core.AsyncEIA(api_key="k", cache_dir="")
+    first = EIA(api_key="k")
+    second = eia_core.AsyncEIA(api_key="k")
     assert first._throttler._state is second._throttler._state
     first._throttler.wait()
     asyncio.run(second._throttler.await_turn())  # must wait for the sync request
@@ -2314,8 +2205,8 @@ def test_sync_and_async_share_one_budget(clock: _Clock) -> None:
 def test_sync_requests_are_spaced(
     clock: _Clock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Back-to-back sync requests are 0.5 s apart; a cache hit never waits."""
-    eia = EIA(api_key="k", cache_dir="")
+    """Back-to-back sync requests are 0.5 s apart."""
+    eia = EIA(api_key="k")
     monkeypatch.setattr(
         eia.session, "get", lambda *a, **k: _FakeResponse({"response": {}})
     )
@@ -2324,22 +2215,22 @@ def test_sync_requests_are_spaced(
     assert clock.sleeps == [pytest.approx(0.5)]
 
 
-def test_cache_hits_do_not_wait(
-    clock: _Clock, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+def test_repeat_requests_all_wait(
+    clock: _Clock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Answers served from the disk cache never touch the throttle."""
-    eia = EIA(api_key="k", cache_dir=tmp_path)
+    """The same request repeated goes to the API and waits its turn each time."""
+    eia = EIA(api_key="k")
     monkeypatch.setattr(
         eia.session, "get", lambda *a, **k: _FakeResponse({"response": {}})
     )
     for _ in range(3):
         eia._request("electricity", eia._params())
-    assert clock.sleeps == []
+    assert clock.sleeps == [pytest.approx(0.5), pytest.approx(0.5)]
 
 
 def test_sync_paging_waits_before_every_page(monkeypatch: pytest.MonkeyPatch) -> None:
     """Every page of a paginated query (and its metadata call) is throttled."""
-    eia = EIA(api_key="k", cache_dir="")
+    eia = EIA(api_key="k")
     gets = {"n": 0}
     waits = {"n": 0}
 
@@ -2381,7 +2272,7 @@ def test_sync_retry_waits_on_throttle_and_retry_after(
     clock: _Clock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A 429 is retried after its full Retry-After, and the retry is throttled."""
-    eia = EIA(api_key="k", cache_dir="")
+    eia = EIA(api_key="k")
     answers = [
         _StatusResponse(429, {}, {"Retry-After": "90"}),
         _StatusResponse(200, {"response": {"ok": 1}}, {}),
@@ -2406,7 +2297,7 @@ def test_sync_transport_error_is_retried_and_redacted(
 ) -> None:
     """Connection failures are retried; the last one is raised with the key masked."""
     canary = "SECRETKEY123"
-    eia = EIA(api_key=canary, cache_dir="")
+    eia = EIA(api_key=canary)
     calls = {"n": 0}
 
     def _fail(*_a: Any, **_k: Any) -> _FakeResponse:
@@ -2427,7 +2318,7 @@ def test_async_requests_and_retries_are_throttled(
     clock: _Clock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Async requests are spaced, and a retried 503 waits on the throttle again."""
-    eia = eia_core.AsyncEIA(api_key="k", cache_dir="")
+    eia = eia_core.AsyncEIA(api_key="k")
     statuses = [503, 200, 200]
     sent = {"n": 0}
 
@@ -2461,7 +2352,7 @@ def test_async_concurrent_requests_queue(
     clock: _Clock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Concurrent async requests leave the client 0.5 s apart."""
-    eia = eia_core.AsyncEIA(api_key="k", cache_dir="")
+    eia = eia_core.AsyncEIA(api_key="k")
 
     async def _fake_send(
         self: httpx.AsyncClient, request: httpx.Request, **_k: Any

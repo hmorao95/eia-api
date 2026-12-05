@@ -29,11 +29,12 @@ capped at 5000 rows. This wrapper handles that for you:
   in UTC; `local-hourly` labels such as `2024-11-03T01-05` are converted to UTC.
 - Exports straight to CSV/Excel/Parquet/JSON, and keeps a long CSV current with
   incremental upserts (append new periods, overwrite revisions).
-- Caches raw JSON responses on disk (24 h TTL) so repeat calls are fast.
+- Stores nothing on disk by itself: every call goes to the API, and only the
+  files you ask for (`to_csv`, `update_csv`, `--out`, ...) are written.
 
 You need a free EIA API key — register at <https://www.eia.gov/opendata/>. The
 wrapper reads it from the `EIA_API_KEY` environment variable (or a constructor
-argument); it is never written to disk or embedded in cache filenames.
+argument); it is never logged or written to disk.
 
 ## Quickstart
 
@@ -224,7 +225,7 @@ eia.to_parquet(
 For concurrent fetches, use `AsyncEIA` (also reachable as `EIA.AsyncAPI`), the
 `httpx`-backed counterpart to `EIA`. It mirrors the read surface — `browse`,
 `metadata`, `frequencies`, `facets`, `facet_values`, `data_columns` and
-`get_data` — as coroutines, with the same pagination, caching and throttling.
+`get_data` — as coroutines, with the same pagination and throttling.
 
 ```python
 import asyncio
@@ -338,7 +339,6 @@ folder; pass a path with a directory to write elsewhere.
 | `--length` | int (≤ 5000) | Page size per request. Pagination is automatic. |
 | `--max-rows` | int | Stop after this many rows. |
 | `--tidy` | flag | Use the [tidy shape](#tidy-output) (`date`, dimensions, `variable`, `value`, `unit`). |
-| `--no-cache` | flag | Do not read or write the on-disk response cache (see [Caching](#caching)). Works with any command. |
 | `--log-level` | `debug`, `info`, `warning`, `error` | Console log threshold (default `warning`); log lines go to stderr. Works with any command. |
 | `--log-file` | path | Append a full DEBUG log with timestamps. Works with any command. |
 
@@ -347,16 +347,14 @@ folder; pass a path with a directory to write elsewhere.
 ```python
 EIA(
     api_key=None,
-    cache_dir=DEFAULT_CACHE_DIR,  # ~/.cache/eia_api; None disables caching
-    cache_ttl_hours=24.0,
     timeout=60.0,
     requests_per_second=None,  # 2/s, the most allowed
     session=None,
 )
 ```
 
-`requests_per_second` throttles network requests (cache hits are never
-throttled); see [Request limits](#request-limits).
+`requests_per_second` throttles network requests; see
+[Request limits](#request-limits).
 
 `AsyncEIA(...)` (also `EIA.AsyncAPI`) takes the same arguments (plus an optional
 `client=` httpx client) and exposes the read methods as coroutines — see
@@ -383,30 +381,6 @@ to `get_data`. The default output columns are `date`, `period`, the facet
 columns, and each requested value column plus its `<column>-units` companion;
 see [Tidy output](#tidy-output) for the `tidy=True` shape.
 
-### Caching
-
-Raw API responses are cached on disk for 24 hours (`cache_ttl_hours`). Where
-is set by `cache_dir`:
-
-| `cache_dir` | Cache |
-|---|---|
-| omitted, or `DEFAULT_CACHE_DIR` | `~/.cache/eia_api` (the home directory is looked up when the client is built) |
-| `None` (or `""`) | off: nothing is read from or written to disk |
-| a path | that directory (created if missing) |
-
-```python
-from eia_api import DEFAULT_CACHE_DIR, EIA
-
-EIA()  # ~/.cache/eia_api
-EIA(cache_dir=DEFAULT_CACHE_DIR)  # the same, explicitly
-EIA(cache_dir=None)  # no disk cache
-EIA(cache_dir="data/cache")  # a cache of your own
-```
-
-`AsyncEIA` takes the same values and shares the cache with `EIA`. On the
-command line the default directory is used; `--no-cache` (before or after the
-command) turns the cache off: `eia-api --no-cache browse`.
-
 ## Request limits
 
 EIA publishes no number. Its
@@ -416,7 +390,7 @@ hour, and suspends a key for a while when they do not. This client therefore
 sends at most **2 requests per second** (`eia_api.RATE_LIMIT`), its own choice.
 
 - Every network request waits its turn: pages, metadata calls, retries and
-  concurrent async tasks. Cache hits never wait.
+  concurrent async tasks, and the same call repeated.
 - All clients in one process share the budget, sync and async alike.
 - `requests_per_second=None` (the default) means 2 per second. A smaller number
   slows down, e.g. `EIA(requests_per_second=0.5)`. A larger one raises
@@ -473,7 +447,7 @@ missing = eia.new_observations(
 ## Logging
 
 The library logs to the `eia_api` logger and stays silent until you attach a
-handler. Requests, cache hits, throttle sleeps and each page go out at `DEBUG`;
+handler. Requests, throttle sleeps and each page go out at `DEBUG`;
 one summary line per fetch, export or incremental update goes out at `INFO`. The
 API key is never logged: it is left out of the package's own lines, and masked
 as `***` in the URLs that `urllib3` and `httpx` log.

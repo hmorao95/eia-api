@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Removed
+
+- **Breaking:** the on-disk response cache is gone. The package no longer
+  keeps copies of EIA answers on disk by itself; files are written only when
+  you ask (`to_csv`, `to_excel`, `to_parquet`, `to_json`, `update_csv`, CLI
+  `--out`). Removed:
+  - the `cache_dir` and `cache_ttl_hours` arguments of `EIA` and `AsyncEIA`
+    (passing either now raises `TypeError`), and their `cache_dir` and
+    `cache_ttl_seconds` attributes;
+  - the `DEFAULT_CACHE_DIR` constant (also from `eia_api.__all__`);
+  - the CLI flag `--no-cache`.
+
+  Every call now goes to the API, so a repeated call makes its requests again.
+  Those requests still wait on the strict shared throttle (`RATE_LIMIT`, 2
+  requests per second). The in-memory route-metadata memo of each client is
+  kept, so `get_data` does not repeat the metadata request within one client.
+  Old cache folders are no longer read or written: delete `~/.cache/eia_api`
+  (or the `cache_dir` you used) by hand.
+
 ### Changed
 
 - README: "Data source & license" becomes "Data and terms". It drops the
@@ -35,9 +54,6 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 - The User-Agent's contact URL now points at this project
   (https://github.com/hmorao95/eia-api) instead of eia.gov.
-- wrapkit v0.2.10 (pinned before this release): a cached answer whose file
-  time is ahead of the clock is now fetched again instead of being served as
-  fresh.
 
 ## [0.4.3] - 2026-11-18
 

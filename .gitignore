@@ -19,9 +19,6 @@ build/
 coverage.xml
 htmlcov/
 
-# Local cache of downloaded EIA API responses
-.cache/
-
 # Default outputs folder: keep the folder, ignore everything written into it
 outputs/*
 !outputs/.gitkeep
