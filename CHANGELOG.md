@@ -24,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   on the throttle, and a numeric `Retry-After` is waited out in full (up to
   120 s). The client used to make a single attempt.
 - wrapkit is now pinned at
-  [v0.3.0](https://github.com/hmorao95/wrapkit/releases/tag/v0.3.0) (was
+  [v0.3.1](https://github.com/hmorao95/wrapkit/releases/tag/v0.3.1) (was
   v0.2.10), for its `RateLimit`, the shared throttle and the retry helpers.
 
 ### Fixed
