@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- README: "Data source & license" becomes "Data and terms". It drops the
+  wrong "Data ©" wording (EIA data are public domain), says the MIT License
+  covers the code only, gives EIA's credit line and links EIA's copyright page
+  and API terms of service.
 - The client enforces a request limit of 2 requests per second, defined as
   `eia_api.RATE_LIMIT` and described in the README's "Request limits"
   section. EIA publishes no number; it asks programs to throttle and

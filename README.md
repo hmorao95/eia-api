@@ -568,14 +568,23 @@ If you use this wrapper in your work, please cite it (see
 > Morão, H. (2026). *eia-api* (v0.4.3) [Software].
 > https://github.com/hmorao95/eia-api
 
-Please also credit the underlying data source, the U.S. Energy Information
-Administration (EIA).
+Credit the data as set out in [Data and terms](#data-and-terms).
 
-## Data source & license
+## Data and terms
 
-Data © the U.S. Energy Information Administration (EIA), a U.S. government agency
-whose data is generally in the public domain. Source and API terms:
-<https://www.eia.gov/opendata/>.
+The MIT License covers this code only, not the data.
 
-This wrapper code is released under the MIT License. It is an independent project
-and is not affiliated with or endorsed by the EIA.
+Data: U.S. Energy Information Administration (EIA), via the
+[EIA Open Data API](https://www.eia.gov/opendata/). EIA data are U.S. government
+works in the public domain
+([copyright and reuse](https://www.eia.gov/about/copyrights_reuse.php)); credit
+"Source: U.S. Energy Information Administration (<release month year>)".
+Third-party material that EIA reproduces may be under copyright.
+
+API use is subject to the EIA
+[API terms of service](https://www.eia.gov/opendata/terms-of-service.php): use
+the EIA name to identify the source, not to imply endorsement; do not modify or
+misrepresent data while naming EIA as the source; the EIA logo needs EIA's
+written permission; EIA may limit access to the API.
+
+This project is not affiliated with or endorsed by the EIA.
