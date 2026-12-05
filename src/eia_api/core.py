@@ -60,7 +60,6 @@ from __future__ import (  # Enables modern (PEP 604 / postponed) annotations.
 import os  # Reads the EIA_API_KEY environment variable as a key fallback.
 import re  # Recognises facet label columns (stateDescription, ...).
 import sys  # Reads the CLI's command-line arguments.
-import time  # Times each request for the debug log.
 from collections.abc import Iterable, Mapping  # Checks facet filter shapes.
 from dataclasses import dataclass  # Builds the immutable Route value type.
 from pathlib import Path  # Cross-platform filesystem paths for the cache/outputs.
@@ -90,7 +89,13 @@ from wrapkit.frames import (  # Shared tidy-shape helpers.
     snake,
     tidy_frame,
 )
-from wrapkit.http import AsyncThrottle, Throttle  # Request-rate throttles.
+from wrapkit.http import (  # Request limit, throttles and retries.
+    AsyncThrottle,
+    RateLimit,
+    Throttle,
+    aget_with_retries,
+    get_with_retries,
+)
 from wrapkit.incremental import (  # Shared new/revised-row logic.
     read_existing,
     select_new,
@@ -113,12 +118,29 @@ if TYPE_CHECKING:
     import polars as pl
 
 # Only the public surface is exported; helpers and the CLI facade stay private.
-__all__ = ["DEFAULT_CACHE_DIR", "EIA", "AsyncEIA", "Route"]
+__all__ = ["DEFAULT_CACHE_DIR", "EIA", "RATE_LIMIT", "AsyncEIA", "Route"]
 
 # Root of the versioned API. Every route path is appended to this base, and the
 # metadata endpoint for a route is the route itself while its rows live under an
 # appended "/data" segment.
 _BASE_URL = "https://api.eia.gov/v2/"
+
+# The host every request goes to. It keys the shared throttle, so every client
+# in the process (sync and async, all threads) draws on one request budget.
+_HOST = "api.eia.gov"
+
+#: The request limit this client enforces. EIA publishes no number: its API
+#: documentation only asks programs to throttle their requests per second and
+#: per hour, and suspends a key for a while when they do not. Two requests per
+#: second is this client's choice. A caller may go slower, never faster.
+RATE_LIMIT = RateLimit(
+    requests_per_second=2.0,
+    source=(
+        "no published limit; client default. "
+        "https://www.eia.gov/opendata/documentation.php asks programs to "
+        "throttle requests per second and per hour (read 2026-12-05)"
+    ),
+)
 
 # The API refuses to return more than this many rows in a single JSON response,
 # so :meth:`EIA.get_data` pages through larger datasets in chunks of this size.
@@ -132,7 +154,8 @@ _ENV_KEY = "EIA_API_KEY"
 # HTTP session or client this package creates sends this one, to avoid being
 # served an error page instead of JSON. Caller-supplied sessions are left as-is.
 _USER_AGENT = (
-    "Mozilla/5.0 (compatible; eia-api-wrapper/1.0; +https://www.eia.gov/opendata/)"
+    "Mozilla/5.0 (compatible; eia-api-wrapper/1.0; "
+    "+https://github.com/hmorao95/eia-api)"
 )
 
 # The package logger. As a library it only emits records; nothing is printed
@@ -768,8 +791,11 @@ class EIA:
         requests_per_second (float | None): Client-side throttle. At most this
             many network requests are issued per second (cache hits are never
             throttled); the client sleeps just enough between calls to stay under
-            the cap. Defaults to a gentle 9/s so bulk pagination stays polite to
-            the API; pass ``None`` to disable throttling entirely.
+            the cap. ``None`` (the default) means the rate of
+            :data:`RATE_LIMIT`, 2 requests per second. A slower rate is allowed;
+            a faster one raises :class:`wrapkit.http.RateLimitError`. The
+            throttle cannot be turned off, and every client in the process
+            shares one budget.
         session (requests.Session | None): Optional pre-configured session, for
             example one already set up to route through a corporate proxy. When
             omitted a fresh session is created and given the package's
@@ -794,7 +820,7 @@ class EIA:
         cache_dir: str | Path | _DefaultCacheDir | None = DEFAULT_CACHE_DIR,
         cache_ttl_hours: float = 24.0,
         timeout: float = 60.0,
-        requests_per_second: float | None = 9.0,
+        requests_per_second: float | None = None,
         session: requests.Session | None = None,
     ) -> None:
         """
@@ -813,8 +839,8 @@ class EIA:
                 (or ``""``) to disable disk caching.
             cache_ttl_hours (float): Freshness window for cached responses.
             timeout (float): Per-request timeout in seconds.
-            requests_per_second (float | None): Network-request throttle, or
-                ``None`` to disable it.
+            requests_per_second (float | None): Network-request rate, at most
+                that of :data:`RATE_LIMIT`; ``None`` for the limit's rate.
             session (requests.Session | None): Optional pre-built HTTP session,
                 used as-is; when ``None`` a new one with the package User-Agent
                 is created.
@@ -843,8 +869,11 @@ class EIA:
         self.session = session
 
         # Client-side throttle between network requests (never for cache hits);
-        # the first request never waits.
-        self._throttler = Throttle(requests_per_second, _log)
+        # the first request never waits. RATE_LIMIT is a hard ceiling: a faster
+        # rate raises RateLimitError here, and ``None`` means the limit's rate.
+        self._throttler = Throttle(
+            requests_per_second, _log, limit=RATE_LIMIT, key=_HOST
+        )
 
         # In-memory memoisation of route metadata so repeated lookups (e.g. the
         # automatic data-column discovery in ``get_data``) are free per process.
@@ -894,17 +923,6 @@ class EIA:
         """
         return _cache_path(self.cache_dir, endpoint, params)
 
-    def _throttle(self) -> None:
-        """
-        Sleep just enough to respect the configured requests-per-second cap.
-
-        Called immediately before each network request (never for cache hits).
-        Sleeps for the shortfall between the configured minimum interval and the
-        time elapsed since the previous network request, then records the new
-        request time. A no-op when throttling is disabled.
-        """
-        self._throttler.wait()
-
     def _request(
         self, endpoint: str, params: Sequence[tuple[str, str]]
     ) -> dict[str, Any]:
@@ -939,23 +957,23 @@ class EIA:
             return cached_response
 
         # Only real network requests are throttled; cache hits returned above.
-        self._throttle()
+        # The retry helper waits on the throttle before every attempt, retries
+        # 429/5xx answers and transport failures, and honours Retry-After.
         _log.debug("GET %s %s", endpoint, _loggable(params))
-        started = time.monotonic()
         try:
-            resp = self.session.get(
-                _BASE_URL + endpoint, params=list(params), timeout=self.timeout
+            resp = get_with_retries(
+                self.session,
+                _BASE_URL + endpoint,
+                throttle=self._throttler,
+                logger=_log,
+                label=endpoint,  # never the URL: it holds the key
+                params=list(params),
+                timeout=self.timeout,
             )
         except requests.RequestException as exc:
             # The message quotes the URL, key included; mask it.
             error = _redacted(exc)
             raise error from None
-        _log.debug(
-            "HTTP %s for %s in %.2fs",
-            resp.status_code,
-            endpoint,
-            time.monotonic() - started,
-        )
         payload = resp.json()
         # EIA signals a bad key, unknown route, etc. with a top-level "error"
         # (often alongside a 200/403), so surface that before raise_for_status.
@@ -1775,8 +1793,9 @@ class AsyncEIA:
             ``None`` (or ``""``) disables the on-disk cache.
         cache_ttl_hours (float): Freshness window for cached responses.
         timeout (float): Per-request timeout in seconds.
-        requests_per_second (float | None): Network-request throttle, or ``None``
-            to disable it.
+        requests_per_second (float | None): Network-request rate, at most that
+            of :data:`RATE_LIMIT`; ``None`` (the default) for the limit's rate.
+            A faster rate raises :class:`wrapkit.http.RateLimitError`.
         client (httpx.AsyncClient | None): Optional pre-built async client. When
             omitted one is created lazily and closed by :meth:`aclose`.
     """
@@ -1787,7 +1806,7 @@ class AsyncEIA:
         cache_dir: str | Path | _DefaultCacheDir | None = DEFAULT_CACHE_DIR,
         cache_ttl_hours: float = 24.0,
         timeout: float = 60.0,
-        requests_per_second: float | None = 9.0,
+        requests_per_second: float | None = None,
         client: httpx.AsyncClient | None = None,
     ) -> None:
         """
@@ -1800,8 +1819,8 @@ class AsyncEIA:
                 (or ``""``) to disable disk caching.
             cache_ttl_hours (float): Freshness window for cached responses.
             timeout (float): Per-request timeout in seconds.
-            requests_per_second (float | None): Network-request throttle, or
-                ``None`` to disable it.
+            requests_per_second (float | None): Network-request rate, at most
+                that of :data:`RATE_LIMIT`; ``None`` for the limit's rate.
             client (httpx.AsyncClient | None): Optional pre-built async client.
         """
         self.api_key = api_key or os.environ.get(_ENV_KEY)
@@ -1811,7 +1830,10 @@ class AsyncEIA:
             self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.cache_ttl_seconds = cache_ttl_hours * 3600.0
         self.timeout = timeout
-        self._throttler = AsyncThrottle(requests_per_second, _log)
+        # Same limit and key as the sync client, so both share one budget.
+        self._throttler = AsyncThrottle(
+            requests_per_second, _log, limit=RATE_LIMIT, key=_HOST
+        )
         # A caller-supplied client is never closed by us; a lazily-created one is.
         self._client = client
         self._owns_client = client is None
@@ -1859,15 +1881,6 @@ class AsyncEIA:
             raise ValueError(msg)
         return [("api_key", self.api_key), *extra]
 
-    async def _throttle(self) -> None:
-        """
-        Async throttle: ``await asyncio.sleep`` to honour requests_per_second.
-
-        Mirrors :meth:`EIA._throttle` but yields to the event loop instead of
-        blocking it, so concurrent tasks share the rate budget cooperatively.
-        """
-        await self._throttler.await_turn()
-
     async def _request(
         self, endpoint: str, params: Sequence[tuple[str, str]]
     ) -> dict[str, Any]:
@@ -1898,27 +1911,26 @@ class AsyncEIA:
             cached_response: dict[str, Any] = cached["response"]
             return cached_response
 
-        # Only real network requests are throttled; cache hits returned above.
-        await self._throttle()
         if self._client is None:
             self._client = httpx.AsyncClient(headers={"User-Agent": _USER_AGENT})
             self._owns_client = True
+        # Only real network requests are throttled; cache hits returned above.
+        # The retry helper awaits the throttle before every attempt.
         _log.debug("GET %s %s", endpoint, _loggable(params))
-        started = time.monotonic()
         try:
-            resp = await self._client.get(
-                _BASE_URL + endpoint, params=list(params), timeout=self.timeout
+            resp = await aget_with_retries(
+                self._client,
+                _BASE_URL + endpoint,
+                throttle=self._throttler,
+                logger=_log,
+                label=endpoint,  # never the URL: it holds the key
+                params=list(params),
+                timeout=self.timeout,
             )
         except httpx.HTTPError as exc:
             # The message quotes the URL, key included; mask it.
             error = _redacted(exc)
             raise error from None
-        _log.debug(
-            "HTTP %s for %s in %.2fs",
-            resp.status_code,
-            endpoint,
-            time.monotonic() - started,
-        )
         payload = resp.json()
         if isinstance(payload, dict) and payload.get("error"):
             msg = f"EIA API error: {payload['error']} (code {payload.get('code')})"

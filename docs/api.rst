@@ -24,6 +24,13 @@ Constants
    client is built, not when the package is imported. Pass ``cache_dir=None``
    (or ``""``) to disable the on-disk cache, or a path to use that directory.
 
+.. data:: eia_api.RATE_LIMIT
+
+   The request limit both clients enforce, a ``wrapkit.http.RateLimit``: 2
+   requests per second. EIA publishes no number, so this is the client's
+   choice. ``requests_per_second`` may be lower, never higher; a higher value
+   raises ``wrapkit.http.RateLimitError``.
+
 Data objects
 ------------
 

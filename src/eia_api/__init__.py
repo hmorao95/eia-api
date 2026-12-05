@@ -10,6 +10,8 @@ Exports:
     EIA: The main (synchronous) client for browsing routes and downloading data.
     AsyncEIA: The asynchronous client (``httpx``-backed); also reachable as
         ``EIA.AsyncAPI``.
+    RATE_LIMIT: The request limit the clients enforce (2 requests per second;
+        EIA publishes no number).
     Route: Immutable metadata (id, name, description) for one node of the API
         route tree.
     DEFAULT_CACHE_DIR: Default ``cache_dir`` of the clients: cache in
@@ -19,6 +21,6 @@ Exports:
 
 from __future__ import annotations
 
-from eia_api.core import DEFAULT_CACHE_DIR, EIA, AsyncEIA, Route, main
+from eia_api.core import DEFAULT_CACHE_DIR, EIA, RATE_LIMIT, AsyncEIA, Route, main
 
-__all__ = ["DEFAULT_CACHE_DIR", "EIA", "AsyncEIA", "Route", "main"]
+__all__ = ["DEFAULT_CACHE_DIR", "EIA", "RATE_LIMIT", "AsyncEIA", "Route", "main"]
