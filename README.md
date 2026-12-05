@@ -350,13 +350,13 @@ EIA(
     cache_dir=DEFAULT_CACHE_DIR,  # ~/.cache/eia_api; None disables caching
     cache_ttl_hours=24.0,
     timeout=60.0,
-    requests_per_second=9.0,
+    requests_per_second=None,  # 2/s, the most allowed
     session=None,
 )
 ```
 
 `requests_per_second` throttles network requests (cache hits are never
-throttled) so bulk pagination stays polite to the API; pass `None` to disable.
+throttled); see [Request limits](#request-limits).
 
 `AsyncEIA(...)` (also `EIA.AsyncAPI`) takes the same arguments (plus an optional
 `client=` httpx client) and exposes the read methods as coroutines — see
@@ -406,6 +406,26 @@ EIA(cache_dir="data/cache")  # a cache of your own
 `AsyncEIA` takes the same values and shares the cache with `EIA`. On the
 command line the default directory is used; `--no-cache` (before or after the
 command) turns the cache off: `eia-api --no-cache browse`.
+
+## Request limits
+
+EIA publishes no number. Its
+[API documentation](https://www.eia.gov/opendata/documentation.php) (read 5
+December 2026) asks programs to throttle their requests per second and per
+hour, and suspends a key for a while when they do not. This client therefore
+sends at most **2 requests per second** (`eia_api.RATE_LIMIT`), its own choice.
+
+- Every network request waits its turn: pages, metadata calls, retries and
+  concurrent async tasks. Cache hits never wait.
+- All clients in one process share the budget, sync and async alike.
+- `requests_per_second=None` (the default) means 2 per second. A smaller number
+  slows down, e.g. `EIA(requests_per_second=0.5)`. A larger one raises
+  `wrapkit.http.RateLimitError`; the throttle cannot be turned off.
+- 429, 500, 502, 503 and 504 answers and dropped connections are retried up to
+  four times with a growing wait; a numeric `Retry-After` is waited out in full
+  (up to 120 s; a longer one ends the retries).
+- The limit counts per key, and separate processes do not coordinate: two
+  scripts running at once send twice as many requests.
 
 ## Incremental updates
 

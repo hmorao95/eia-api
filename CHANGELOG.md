@@ -7,12 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- The client enforces a request limit of 2 requests per second, defined as
+  `eia_api.RATE_LIMIT` and described in the README's "Request limits"
+  section. EIA publishes no number; it asks programs to throttle and
+  suspends keys that do not.
+  - The default `requests_per_second` is now `None`, meaning 2 per second
+    (was 9 per second).
+  - `requests_per_second=None` no longer turns the throttle off; it means
+    the limit's rate. A rate above 2 per second raises
+    `wrapkit.http.RateLimitError` when the client is built.
+  - All clients in a process, sync and async, share one request budget.
+- Requests are now retried: 429, 500, 502, 503 and 504 answers and dropped
+  connections or timeouts are retried up to four times, each attempt waiting
+  on the throttle, and a numeric `Retry-After` is waited out in full (up to
+  120 s). The client used to make a single attempt.
+- wrapkit is now pinned at
+  [v0.3.1](https://github.com/hmorao95/wrapkit/releases/tag/v0.3.1) (was
+  v0.2.10), for its `RateLimit`, the shared throttle and the retry helpers.
+
 ### Fixed
 
-- wrapkit is now pinned at
-  [v0.2.10](https://github.com/hmorao95/wrapkit/releases/tag/v0.2.10) (was
-  v0.2.9): a cached answer whose file time is ahead of the clock is now
-  fetched again instead of being served as fresh.
+- The User-Agent's contact URL now points at this project
+  (https://github.com/hmorao95/eia-api) instead of eia.gov.
+- wrapkit v0.2.10 (pinned before this release): a cached answer whose file
+  time is ahead of the clock is now fetched again instead of being served as
+  fresh.
 
 ## [0.4.3] - 2026-11-18
 
