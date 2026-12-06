@@ -453,85 +453,6 @@ wheels = [
 ]
 
 [[package]]
-name = "eia-api"
-version = "0.5.0"
-source = { editable = "." }
-default-groups = ["dev", "typing"]
-dependencies = [
-    { name = "httpx" },
-    { name = "openpyxl" },
-    { name = "pandas" },
-    { name = "pyarrow" },
-    { name = "requests" },
-    { name = "wrapkit" },
-]
-
-[package.optional-dependencies]
-polars = [
-    { name = "polars" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "codespell" },
-    { name = "coverage" },
-    { name = "deptry" },
-    { name = "interrogate" },
-    { name = "mypy" },
-    { name = "polars", extra = ["rtcompat"] },
-    { name = "pytest" },
-    { name = "pytest-cov" },
-    { name = "pytest-sugar" },
-    { name = "ruff" },
-]
-docs = [
-    { name = "myst-parser" },
-    { name = "pydata-sphinx-theme" },
-    { name = "sphinx" },
-]
-typing = [
-    { name = "pandas-stubs" },
-    { name = "types-openpyxl" },
-    { name = "types-requests" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = ">=0.27" },
-    { name = "openpyxl", specifier = ">=3.1" },
-    { name = "pandas", specifier = ">=2.2" },
-    { name = "polars", marker = "extra == 'polars'", specifier = ">=1.0" },
-    { name = "pyarrow", specifier = ">=15.0" },
-    { name = "requests", specifier = ">=2.28" },
-    { name = "wrapkit", specifier = ">=0.4,<0.5" },
-]
-provides-extras = ["polars"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "codespell", specifier = ">=2.2.6" },
-    { name = "coverage", specifier = ">=7.4" },
-    { name = "deptry", specifier = ">=0.16" },
-    { name = "interrogate", specifier = ">=1.7" },
-    { name = "mypy", specifier = ">=1.8" },
-    { name = "polars", extras = ["rtcompat"], specifier = ">=1.0" },
-    { name = "pytest", specifier = ">=8.1" },
-    { name = "pytest-cov", specifier = ">=5.0" },
-    { name = "pytest-sugar", specifier = ">=1.0" },
-    { name = "ruff", specifier = ">=0.4.8" },
-]
-docs = [
-    { name = "myst-parser", specifier = ">=3.0" },
-    { name = "pydata-sphinx-theme", specifier = ">=0.15" },
-    { name = "sphinx", specifier = ">=7.3" },
-]
-typing = [
-    { name = "pandas-stubs", specifier = ">=2.2" },
-    { name = "types-openpyxl", specifier = ">=3.1" },
-    { name = "types-requests", specifier = ">=2.32" },
-]
-
-[[package]]
 name = "et-xmlfile"
 version = "2.0.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1202,6 +1123,85 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/73/7f/42064a2f02ea074c230a73b9eb6ee4a1a1ea0d9ae76ba32336d7ce9ed32c/pydata_sphinx_theme-0.22.0.tar.gz", hash = "sha256:5a18c517494f7ea285263d117b0b22e56d4eb689fcab72d9f70e3a6d766a77f1", size = 5013837, upload-time = "2026-09-25T09:46:38.273Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/bc/c1/36d3002684e7ff60f939bcfc3f20d369dd3f16ad6b540d50df722554372d/pydata_sphinx_theme-0.22.0-py3-none-any.whl", hash = "sha256:b76a6fc2efcca26aa7fd34f05302a223d4d07fbcc4d03129d56f416f2d4408c0", size = 6213182, upload-time = "2026-09-25T09:46:36.142Z" },
+]
+
+[[package]]
+name = "pyeia-client"
+version = "0.6.0"
+source = { editable = "." }
+default-groups = ["dev", "typing"]
+dependencies = [
+    { name = "httpx" },
+    { name = "openpyxl" },
+    { name = "pandas" },
+    { name = "pyarrow" },
+    { name = "requests" },
+    { name = "wrapkit" },
+]
+
+[package.optional-dependencies]
+polars = [
+    { name = "polars" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "codespell" },
+    { name = "coverage" },
+    { name = "deptry" },
+    { name = "interrogate" },
+    { name = "mypy" },
+    { name = "polars", extra = ["rtcompat"] },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "pytest-sugar" },
+    { name = "ruff" },
+]
+docs = [
+    { name = "myst-parser" },
+    { name = "pydata-sphinx-theme" },
+    { name = "sphinx" },
+]
+typing = [
+    { name = "pandas-stubs" },
+    { name = "types-openpyxl" },
+    { name = "types-requests" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "openpyxl", specifier = ">=3.1" },
+    { name = "pandas", specifier = ">=2.2" },
+    { name = "polars", marker = "extra == 'polars'", specifier = ">=1.0" },
+    { name = "pyarrow", specifier = ">=15.0" },
+    { name = "requests", specifier = ">=2.28" },
+    { name = "wrapkit", specifier = ">=0.4,<0.5" },
+]
+provides-extras = ["polars"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "codespell", specifier = ">=2.2.6" },
+    { name = "coverage", specifier = ">=7.4" },
+    { name = "deptry", specifier = ">=0.16" },
+    { name = "interrogate", specifier = ">=1.7" },
+    { name = "mypy", specifier = ">=1.8" },
+    { name = "polars", extras = ["rtcompat"], specifier = ">=1.0" },
+    { name = "pytest", specifier = ">=8.1" },
+    { name = "pytest-cov", specifier = ">=5.0" },
+    { name = "pytest-sugar", specifier = ">=1.0" },
+    { name = "ruff", specifier = ">=0.4.8" },
+]
+docs = [
+    { name = "myst-parser", specifier = ">=3.0" },
+    { name = "pydata-sphinx-theme", specifier = ">=0.15" },
+    { name = "sphinx", specifier = ">=7.3" },
+]
+typing = [
+    { name = "pandas-stubs", specifier = ">=2.2" },
+    { name = "types-openpyxl", specifier = ">=3.1" },
+    { name = "types-requests", specifier = ">=2.32" },
 ]
 
 [[package]]

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-06
+
+### Changed
+
+- No further releases are made under the old name `eia-api`; its last release is 0.5.0. Install `pyeia-client` instead.
+- Renamed to `pyeia-client` (was `eia-api`): the PyPI distribution and the repository (and the console command, where it carried the old name). The import package is unchanged.
+
 ## [0.5.0] - 2026-12-06
 
 ### Removed
@@ -30,7 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
-- Published to PyPI as `eia-api`; wrapkit now comes from PyPI
+- Published to PyPI as `pyeia-client`; wrapkit now comes from PyPI
   (`wrapkit>=0.4,<0.5`). A published GitHub release publishes the package.
 - **Breaking:** Python 3.12 is now the minimum supported version (3.10 reached
   end of life in October 2026); 3.10 and 3.11 users keep the last release that
@@ -326,12 +333,13 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   interrogate (docstring coverage), codespell, pre-commit hooks, and GitHub
   Actions CI and publish workflows.
 
-[Unreleased]: https://github.com/hmorao95/eia-api/compare/v0.5.0...HEAD
-[0.5.0]: https://github.com/hmorao95/eia-api/compare/v0.4.3...v0.5.0
-[0.4.3]: https://github.com/hmorao95/eia-api/compare/v0.4.2...v0.4.3
-[0.4.2]: https://github.com/hmorao95/eia-api/compare/v0.4.1...v0.4.2
-[0.4.1]: https://github.com/hmorao95/eia-api/compare/v0.4.0...v0.4.1
-[0.4.0]: https://github.com/hmorao95/eia-api/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/hmorao95/eia-api/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/hmorao95/eia-api/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/hmorao95/eia-api/releases/tag/v0.1.0
+[Unreleased]: https://github.com/hmorao95/pyeia-client/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/hmorao95/pyeia-client/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/hmorao95/pyeia-client/compare/v0.4.3...v0.5.0
+[0.4.3]: https://github.com/hmorao95/pyeia-client/compare/v0.4.2...v0.4.3
+[0.4.2]: https://github.com/hmorao95/pyeia-client/compare/v0.4.1...v0.4.2
+[0.4.1]: https://github.com/hmorao95/pyeia-client/compare/v0.4.0...v0.4.1
+[0.4.0]: https://github.com/hmorao95/pyeia-client/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/hmorao95/pyeia-client/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/hmorao95/pyeia-client/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/hmorao95/pyeia-client/releases/tag/v0.1.0

@@ -50,7 +50,7 @@ eia.get_data("electricity/retail-sales", data=["price", "sales"], tidy=True)
 ```
 
 `as_polars=True` returns a [polars](https://pola.rs/) DataFrame instead (with or
-without `tidy`). Install the optional extra first: `pip install "eia-api[polars]"`.
+without `tidy`). Install the optional extra first: `pip install "pyeia-client[polars]"`.
 
 ## Export and incremental updates
 
@@ -140,10 +140,10 @@ On the command line, two flags work with any command (before or after it):
 
 ```bash
 # Colored log lines on stderr; stdout keeps only the command's output
-eia-api get-data electricity/retail-sales --data price --log-level info
+pyeia-client get-data electricity/retail-sales --data price --log-level info
 
 # Also append a full DEBUG log with timestamps (bare names go to outputs/)
-eia-api update-csv price.csv --route electricity/retail-sales --data price     --log-file eia.log
+pyeia-client update-csv price.csv --route electricity/retail-sales --data price     --log-file eia.log
 ```
 
 `--log-level` takes `debug`, `info`, `warning` (the default, which keeps the
@@ -157,10 +157,10 @@ The CLI is generated from the library with python-fire — every method is a
 subcommand and every parameter a flag.
 
 ```bash
-eia-api browse
-eia-api facets electricity/retail-sales
-eia-api to-csv price.csv --route electricity/retail-sales --data price --frequency monthly
-eia-api --help
+pyeia-client browse
+pyeia-client facets electricity/retail-sales
+pyeia-client to-csv price.csv --route electricity/retail-sales --data price --frequency monthly
+pyeia-client --help
 ```
 
 Facet codes keep their leading zeros, quoted or not: `--facets '{generatorid: 01}'`

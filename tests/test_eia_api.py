@@ -969,7 +969,7 @@ def test_main_keeps_facet_codes_as_text(monkeypatch: pytest.MonkeyPatch) -> None
         sys,
         "argv",
         [
-            "eia-api",
+            "pyeia-client",
             "--log-level",
             "WARNING",
             "get-data",
@@ -1196,7 +1196,7 @@ def test_cli_reports_errors_cleanly(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """An expected error exits 1 with a concise message, not a traceback."""
-    monkeypatch.setattr(sys, "argv", ["eia-api", "browse", "electricity"])
+    monkeypatch.setattr(sys, "argv", ["pyeia-client", "browse", "electricity"])
     # No API key configured anywhere -> ValueError from _params, caught by main.
     monkeypatch.delenv("EIA_API_KEY", raising=False)
     with pytest.raises(SystemExit) as excinfo:
@@ -1427,7 +1427,9 @@ def test_main_writes_traceback_to_log_file(
 ) -> None:
     """On an expected error the log file keeps the full traceback."""
     log_file = tmp_path / "eia.log"
-    monkeypatch.setattr(sys, "argv", ["eia-api", "--log-file", str(log_file), "browse"])
+    monkeypatch.setattr(
+        sys, "argv", ["pyeia-client", "--log-file", str(log_file), "browse"]
+    )
     monkeypatch.delenv("EIA_API_KEY", raising=False)
     with pytest.raises(SystemExit):
         eia_core.main()
@@ -1683,7 +1685,7 @@ def test_as_polars_missing_dependency(
     """Without polars installed, ``as_polars`` explains how to get it."""
     # A None entry in sys.modules makes ``import polars`` raise ImportError.
     monkeypatch.setitem(sys.modules, "polars", None)
-    with pytest.raises(ImportError, match=r'pip install "eia-api\[polars\]"'):
+    with pytest.raises(ImportError, match=r'pip install "pyeia-client\[polars\]"'):
         client.get_data(_ROUTE, data="price", as_polars=True)
 
 
@@ -1950,7 +1952,7 @@ def test_cli_builds_a_default_client(
     monkeypatch.setattr(
         EIA, "_request", lambda _self, endpoint, params: _fake_request(endpoint, params)
     )
-    monkeypatch.setattr(sys, "argv", ["eia-api", *command])
+    monkeypatch.setattr(sys, "argv", ["pyeia-client", *command])
     eia_core.main()
     assert "electricity" in capsys.readouterr().out
     assert len(built) == 1
@@ -2012,7 +2014,7 @@ def test_main_reports_unparsable_facets_cleanly(
     monkeypatch.setattr(
         EIA, "_request", lambda _self, endpoint, params: _fake_request(endpoint, params)
     )
-    argv = ["eia-api", "get-data", _ROUTE, "--data", "price"]
+    argv = ["pyeia-client", "get-data", _ROUTE, "--data", "price"]
     monkeypatch.setattr(sys, "argv", [*argv, "--facets", "{stateid: [CO, TX}"])
     with pytest.raises(SystemExit) as excinfo:
         eia_core.main()
@@ -2060,7 +2062,7 @@ def test_main_bare_tidy_does_not_swallow_the_path(
         EIA, "_request", lambda _self, endpoint, params: _fake_request(endpoint, params)
     )
     out = tmp_path / "out.csv"
-    argv = ["eia-api", "update-csv", "--tidy", str(out), _ROUTE]
+    argv = ["pyeia-client", "update-csv", "--tidy", str(out), _ROUTE]
     monkeypatch.setattr(sys, "argv", [*argv, "--data", "price"])
     eia_core.main()
     written = pd.read_csv(out)

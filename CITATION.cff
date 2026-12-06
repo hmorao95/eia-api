@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it using these metadata."
-title: "eia-api"
+title: "pyeia-client"
 abstract: >-
   A small Python wrapper for the U.S. Energy Information Administration (EIA)
   API v2 — electricity, petroleum, natural gas, coal and renewables — that walks
@@ -11,14 +11,14 @@ authors:
   - family-names: "Morão"
     given-names: "Hugo"
     email: "132693995+hmorao95@users.noreply.github.com"
-version: "0.5.0"
+version: "0.6.0"
 date-released: "2026-12-06"
 license: MIT
-repository-code: "https://github.com/hmorao95/eia-api"
-url: "https://github.com/hmorao95/eia-api"
+repository-code: "https://github.com/hmorao95/pyeia-client"
+url: "https://github.com/hmorao95/pyeia-client"
 identifiers:
   - type: url
-    value: "https://pypi.org/project/eia-api/"
+    value: "https://pypi.org/project/pyeia-client/"
     description: "The package on the Python Package Index (PyPI)."
 keywords:
   - eia

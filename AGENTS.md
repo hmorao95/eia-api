@@ -5,7 +5,7 @@ may find it useful too.
 
 ## What this is
 
-`eia-api` is a small, typed Python wrapper around the U.S. Energy Information
+`pyeia-client` is a small, typed Python wrapper around the U.S. Energy Information
 Administration (EIA) API v2. It authenticates with an API key, walks the API's
 route tree, inspects a dataset's facets/frequencies/columns, and pulls its rows
 into tidy pandas DataFrames — paginating past the 5000-row limit — with
@@ -34,7 +34,7 @@ variable. A `--python` flag on `uv sync` alone does not hold, because the next
 Run anything through `uv run` (the console script lives in `.venv`):
 
 ```bash
-uv run eia-api browse
+uv run pyeia-client browse
 uv run python -m eia_api --help
 ```
 
@@ -126,6 +126,6 @@ terms forbid redistributing is committed or shipped in the package.
      citation line, and **`uv.lock`** (`uv lock`);
   3. commit, push, wait for CI;
   4. `git tag -a vX.Y.Z` and `gh release create vX.Y.Z`.
-- The package is published to PyPI as `eia-api`: a published GitHub release
+- The package is published to PyPI as `pyeia-client`: a published GitHub release
   triggers `.github/workflows/publish.yml` (uv build + `uv publish` via PyPI
   Trusted Publishing, no token). The workflow can also be run by hand.
