@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-06
+
 ### Removed
 
 - **Breaking:** the on-disk response cache is gone. The package no longer
@@ -52,9 +54,6 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   connections or timeouts are retried up to four times, each attempt waiting
   on the throttle, and a numeric `Retry-After` is waited out in full (up to
   120 s). The client used to make a single attempt.
-- wrapkit is now pinned at
-  [v0.3.1](https://github.com/hmorao95/wrapkit/releases/tag/v0.3.1) (was
-  v0.2.10), for its `RateLimit`, the shared throttle and the retry helpers.
 
 ### Fixed
 
@@ -327,7 +326,8 @@ and this project adheres to [Semantic Versioning](https://semver.org).
   interrogate (docstring coverage), codespell, pre-commit hooks, and GitHub
   Actions CI and publish workflows.
 
-[Unreleased]: https://github.com/hmorao95/eia-api/compare/v0.4.3...HEAD
+[Unreleased]: https://github.com/hmorao95/eia-api/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/hmorao95/eia-api/compare/v0.4.3...v0.5.0
 [0.4.3]: https://github.com/hmorao95/eia-api/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/hmorao95/eia-api/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/hmorao95/eia-api/compare/v0.4.0...v0.4.1
