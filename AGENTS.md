@@ -86,8 +86,9 @@ wrong for a case, add a narrowly-scoped ignore with a comment explaining why.
 - **Imports**: fire is imported lazily (inside wrapkit's CLI helpers) on purpose.
 - **Shared plumbing**: logging and redaction, the throttle,
   tidy/polars helpers, incremental updates, writers and Fire helpers come from
-  [wrapkit](https://github.com/hmorao95/wrapkit), pinned by tag in
-  `pyproject.toml`. Fix shared bugs there, release a tag, then bump the pin.
+  [wrapkit](https://github.com/hmorao95/wrapkit), installed from PyPI within
+  the range set in `pyproject.toml`. Fix shared bugs there, release it, then
+  update the lock (and the range for a new minor version).
 
 ## Tests
 
@@ -117,7 +118,6 @@ wrong for a case, add a narrowly-scoped ignore with a comment explaining why.
      citation line, and **`uv.lock`** (`uv lock`);
   3. commit, push, wait for CI;
   4. `git tag -a vX.Y.Z` and `gh release create vX.Y.Z`.
-- Publishing is manual: a published GitHub release no longer publishes to PyPI
-  (the package is not on PyPI yet). Run the Publish workflow
-  (`.github/workflows/publish.yml`: uv build + `uv publish` via PyPI Trusted
-  Publishing, no token) by hand once a Trusted Publisher exists.
+- The package is published to PyPI as `eia-api`: a published GitHub release
+  triggers `.github/workflows/publish.yml` (uv build + `uv publish` via PyPI
+  Trusted Publishing, no token). The workflow can also be run by hand.

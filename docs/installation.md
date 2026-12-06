@@ -2,17 +2,19 @@
 
 Requires Python 3.12 or newer.
 
-The package is not on PyPI yet, so install it from GitHub:
+Install the package from [PyPI](https://pypi.org/project/eia-api/):
 
 ```bash
-pip install git+https://github.com/hmorao95/eia-api.git
+pip install eia-api
 ```
 
 Or, in a [uv](https://docs.astral.sh/uv/) project:
 
 ```bash
-uv add git+https://github.com/hmorao95/eia-api.git
+uv add eia-api
 ```
+
+For polars output, install the optional extra: `pip install "eia-api[polars]"`.
 
 ## API key
 

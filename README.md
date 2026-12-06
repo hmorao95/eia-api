@@ -1,5 +1,6 @@
 # eia-api
 
+[![PyPI](https://img.shields.io/pypi/v/eia-api.svg)](https://pypi.org/project/eia-api/)
 [![CI](https://github.com/hmorao95/eia-api/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/eia-api/actions/workflows/ci.yml)
 [![Docs](https://github.com/hmorao95/eia-api/actions/workflows/docs.yml/badge.svg)](https://hmorao95.github.io/eia-api/)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
@@ -7,8 +8,8 @@
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Checked with mypy](https://img.shields.io/badge/mypy-checked-2a6db2.svg)](https://mypy-lang.org/)
 [![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen?logo=pre-commit)](https://github.com/pre-commit/pre-commit)
-[![Keep a Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-orange.svg)](CHANGELOG.md)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![Keep a Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-orange.svg)](https://github.com/hmorao95/eia-api/blob/main/CHANGELOG.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/hmorao95/eia-api/blob/main/LICENSE)
 
 A small, dependency-light Python wrapper around the U.S. Energy Information
 Administration (EIA) [API v2](https://www.eia.gov/opendata/).
@@ -77,18 +78,20 @@ uv run eia-api to-csv price.csv --route electricity/retail-sales --data price \
     --frequency monthly --facets '{"stateid": "CO", "sectorid": "RES"}'
 ```
 
-A bare output filename is written into the repo's `outputs/` folder
-automatically (so `price.csv` becomes `outputs/price.csv`). That folder's
-contents are gitignored, so extracts stay out of version control. Pass a path
+A bare output filename is written into an `outputs/` folder under the current
+directory (so `price.csv` becomes `outputs/price.csv`). In a clone, that
+folder's contents are gitignored, so extracts stay out of version control. Pass a path
 with a directory (e.g. `data/price.csv` or an absolute path) to write elsewhere.
 
-See [Reference](#reference) for the full list of commands and options.
+See [Reference](https://github.com/hmorao95/eia-api#reference) for the full list of commands and options.
 
 To install the library into your own Python environment instead, install it
-from GitHub (it is not on PyPI yet):
+from [PyPI](https://pypi.org/project/eia-api/):
 
 ```bash
-pip install git+https://github.com/hmorao95/eia-api.git
+uv add eia-api                # in a uv project
+pip install eia-api           # or with pip
+pip install "eia-api[polars]" # with the optional polars output
 ```
 
 Requires Python 3.12 or newer.
@@ -96,7 +99,7 @@ Requires Python 3.12 or newer.
 > Note: the `eia-api` command lives inside the project's `.venv`, which is why
 > each command starts with `uv run`. If you skip `uv run` and get "command not
 > found", that is the reason. To get a global command, see
-> [Command line](#command-line) below.
+> [Command line](https://github.com/hmorao95/eia-api#command-line) below.
 
 ## Usage from Python
 
@@ -265,7 +268,7 @@ To make the command available everywhere (outside this project, on your PATH),
 install it as a uv tool once:
 
 ```bash
-uv tool install .
+uv tool install eia-api       # from PyPI (`uv tool install .` in a clone)
 eia-api browse electricity
 ```
 
@@ -338,7 +341,7 @@ folder; pass a path with a directory to write elsewhere.
 | `--start`, `--end` | e.g. `2015`, `2015-01`, `2015-01-01` | Inclusive period bounds. |
 | `--length` | int (≤ 5000) | Page size per request. Pagination is automatic. |
 | `--max-rows` | int | Stop after this many rows. |
-| `--tidy` | flag | Use the [tidy shape](#tidy-output) (`date`, dimensions, `variable`, `value`, `unit`). |
+| `--tidy` | flag | Use the [tidy shape](https://github.com/hmorao95/eia-api#tidy-output) (`date`, dimensions, `variable`, `value`, `unit`). |
 | `--log-level` | `debug`, `info`, `warning`, `error` | Console log threshold (default `warning`); log lines go to stderr. Works with any command. |
 | `--log-file` | path | Append a full DEBUG log with timestamps. Works with any command. |
 
@@ -354,11 +357,11 @@ EIA(
 ```
 
 `requests_per_second` throttles network requests; see
-[Request limits](#request-limits).
+[Request limits](https://github.com/hmorao95/eia-api#request-limits).
 
 `AsyncEIA(...)` (also `EIA.AsyncAPI`) takes the same arguments (plus an optional
 `client=` httpx client) and exposes the read methods as coroutines — see
-[Async](#async).
+[Async](https://github.com/hmorao95/eia-api#async).
 
 | Method | Returns |
 |---|---|
@@ -379,7 +382,7 @@ EIA(
 The `to_*` writers and `update_csv` forward `**kwargs` (including `tidy=True`)
 to `get_data`. The default output columns are `date`, `period`, the facet
 columns, and each requested value column plus its `<column>-units` companion;
-see [Tidy output](#tidy-output) for the `tidy=True` shape.
+see [Tidy output](https://github.com/hmorao95/eia-api#tidy-output) for the `tidy=True` shape.
 
 ## Request limits
 
@@ -411,7 +414,7 @@ rewriting the whole file each run:
   plus the facet columns): they append new observations and overwrite any values
   EIA has since revised.
 - If nothing changed, the file is left untouched and an empty frame is returned.
-- With `tidy=True` the file is kept in the [tidy shape](#tidy-output) and the
+- With `tidy=True` the file is kept in the [tidy shape](https://github.com/hmorao95/eia-api#tidy-output) and the
   key is the dimensions, `variable` and `date`. Use the same setting every run.
 - Keys are compared as text, so facet ids such as `"01"` survive the CSV
   round-trip.
@@ -524,19 +527,19 @@ it if needed).
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md) (Keep a Changelog format) or the
+See [CHANGELOG.md](https://github.com/hmorao95/eia-api/blob/main/CHANGELOG.md) (Keep a Changelog format) or the
 [GitHub releases](https://github.com/hmorao95/eia-api/releases) for per-version
 notes.
 
 ## Citation
 
 If you use this wrapper in your work, please cite it (see
-[CITATION.cff](CITATION.cff); GitHub renders a "Cite this repository" button):
+[CITATION.cff](https://github.com/hmorao95/eia-api/blob/main/CITATION.cff); GitHub renders a "Cite this repository" button):
 
 > Morão, H. (2026). *eia-api* (v0.5.0) [Software].
 > https://github.com/hmorao95/eia-api
 
-Credit the data as set out in [Data and terms](#data-and-terms).
+Credit the data as set out in [Data and terms](https://github.com/hmorao95/eia-api#data-and-terms).
 
 ## Data and terms
 

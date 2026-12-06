@@ -503,7 +503,7 @@ requires-dist = [
     { name = "polars", marker = "extra == 'polars'", specifier = ">=1.0" },
     { name = "pyarrow", specifier = ">=15.0" },
     { name = "requests", specifier = ">=2.28" },
-    { name = "wrapkit", git = "https://github.com/hmorao95/wrapkit?rev=v0.3.1" },
+    { name = "wrapkit", specifier = ">=0.4,<0.5" },
 ]
 provides-extras = ["polars"]
 
@@ -1597,8 +1597,8 @@ wheels = [
 
 [[package]]
 name = "wrapkit"
-version = "0.3.1"
-source = { git = "https://github.com/hmorao95/wrapkit?rev=v0.3.1#3a49430bfada4b4531424d0fd14afe25dc9957ea" }
+version = "0.4.0"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "colorlog" },
     { name = "fire" },
@@ -1607,4 +1607,8 @@ dependencies = [
     { name = "pandas" },
     { name = "pyarrow" },
     { name = "requests" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/e6/fe/5950481498b83e5834eab962bff215df8e972d7f4be019945a9dff06570d/wrapkit-0.4.0.tar.gz", hash = "sha256:7387ac0e3c8ea681aeb2e6605046585db7caa1b2fb322f7467105a11df71c771", size = 141341, upload-time = "2026-12-05T23:37:14.924Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f9/79/dcb38ad8fd61f776d260811119a34c0089cfe63cae5a38da93621d4888b2/wrapkit-0.4.0-py3-none-any.whl", hash = "sha256:74178c997f713ae75f17ffb7527f09bcf47e6e5c09ad995188c6d8d4b854c0ca", size = 34309, upload-time = "2026-12-05T23:37:14.048Z" },
 ]

@@ -14,5 +14,5 @@ Key reminders for this repo:
 - Commit as the repository owner.
 - The API key is a secret: never log it or write it to a file.
 - Releases bump the version in `pyproject.toml`, `CITATION.cff`, the README
-  citation and `uv.lock` together; releases are GitHub-only (not on
-  PyPI; `publish.yml` is run by hand).
+  citation and `uv.lock` together; a published GitHub release publishes
+  to PyPI through `publish.yml`.
