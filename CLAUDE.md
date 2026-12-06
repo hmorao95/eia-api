@@ -16,3 +16,5 @@ Key reminders for this repo:
 - Releases bump the version in `pyproject.toml`, `CITATION.cff`, the README
   citation and `uv.lock` together; a published GitHub release publishes
   to PyPI through `publish.yml`.
+- Citation and data terms: keep `CITATION.cff`, the README citation and the README
+  "Data and terms" section up to date; never commit or ship EIA data.
