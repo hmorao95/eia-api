@@ -1,6 +1,6 @@
 [project]
-name = "eia-api"
-version = "0.5.0"
+name = "pyeia-client"
+version = "0.6.0"
 description = "Python wrapper for the U.S. Energy Information Administration (EIA) API v2 (electricity, petroleum, natural gas, coal, renewables)."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -29,14 +29,14 @@ dependencies = [
 polars = ["polars>=1.0"]
 
 [project.urls]
-Homepage = "https://github.com/hmorao95/eia-api"
-Repository = "https://github.com/hmorao95/eia-api"
-Changelog = "https://github.com/hmorao95/eia-api/blob/main/CHANGELOG.md"
-Issues = "https://github.com/hmorao95/eia-api/issues"
+Homepage = "https://github.com/hmorao95/pyeia-client"
+Repository = "https://github.com/hmorao95/pyeia-client"
+Changelog = "https://github.com/hmorao95/pyeia-client/blob/main/CHANGELOG.md"
+Issues = "https://github.com/hmorao95/pyeia-client/issues"
 "Data source" = "https://www.eia.gov/opendata/"
 
 [project.scripts]
-eia-api = "eia_api.core:main"
+pyeia-client = "eia_api.core:main"
 
 [dependency-groups]
 dev = [

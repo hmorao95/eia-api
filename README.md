@@ -1,15 +1,15 @@
-# eia-api
+# pyeia-client
 
-[![PyPI](https://img.shields.io/pypi/v/eia-api.svg)](https://pypi.org/project/eia-api/)
-[![CI](https://github.com/hmorao95/eia-api/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/eia-api/actions/workflows/ci.yml)
-[![Docs](https://github.com/hmorao95/eia-api/actions/workflows/docs.yml/badge.svg)](https://hmorao95.github.io/eia-api/)
+[![PyPI](https://img.shields.io/pypi/v/pyeia-client.svg)](https://pypi.org/project/pyeia-client/)
+[![CI](https://github.com/hmorao95/pyeia-client/actions/workflows/ci.yml/badge.svg)](https://github.com/hmorao95/pyeia-client/actions/workflows/ci.yml)
+[![Docs](https://github.com/hmorao95/pyeia-client/actions/workflows/docs.yml/badge.svg)](https://hmorao95.github.io/pyeia-client/)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Checked with mypy](https://img.shields.io/badge/mypy-checked-2a6db2.svg)](https://mypy-lang.org/)
 [![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen?logo=pre-commit)](https://github.com/pre-commit/pre-commit)
-[![Keep a Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-orange.svg)](https://github.com/hmorao95/eia-api/blob/main/CHANGELOG.md)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/hmorao95/eia-api/blob/main/LICENSE)
+[![Keep a Changelog](https://img.shields.io/badge/changelog-Keep%20a%20Changelog-orange.svg)](https://github.com/hmorao95/pyeia-client/blob/main/CHANGELOG.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/hmorao95/pyeia-client/blob/main/LICENSE)
 
 A small, dependency-light Python wrapper around the U.S. Energy Information
 Administration (EIA) [API v2](https://www.eia.gov/opendata/).
@@ -59,8 +59,8 @@ Then:
 
 ```bash
 # 1. Get the code
-git clone https://github.com/hmorao95/eia-api.git
-cd eia-api
+git clone https://github.com/hmorao95/pyeia-client.git
+cd pyeia-client
 
 # 2. Install it (uv creates a .venv and pulls dependencies; no manual Python setup)
 uv sync
@@ -69,12 +69,12 @@ uv sync
 export EIA_API_KEY=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx   # PowerShell: $env:EIA_API_KEY="..."
 
 # 4. Explore the catalog: top-level routes, then drill in
-uv run eia-api browse
-uv run eia-api browse electricity
-uv run eia-api facets electricity/retail-sales
+uv run pyeia-client browse
+uv run pyeia-client browse electricity
+uv run pyeia-client facets electricity/retail-sales
 
 # 5. Save a series to a CSV you can open in Excel
-uv run eia-api to-csv price.csv --route electricity/retail-sales --data price \
+uv run pyeia-client to-csv price.csv --route electricity/retail-sales --data price \
     --frequency monthly --facets '{"stateid": "CO", "sectorid": "RES"}'
 ```
 
@@ -83,23 +83,23 @@ directory (so `price.csv` becomes `outputs/price.csv`). In a clone, that
 folder's contents are gitignored, so extracts stay out of version control. Pass a path
 with a directory (e.g. `data/price.csv` or an absolute path) to write elsewhere.
 
-See [Reference](https://github.com/hmorao95/eia-api#reference) for the full list of commands and options.
+See [Reference](https://github.com/hmorao95/pyeia-client#reference) for the full list of commands and options.
 
 To install the library into your own Python environment instead, install it
-from [PyPI](https://pypi.org/project/eia-api/):
+from [PyPI](https://pypi.org/project/pyeia-client/):
 
 ```bash
-uv add eia-api                # in a uv project
-pip install eia-api           # or with pip
-pip install "eia-api[polars]" # with the optional polars output
+uv add pyeia-client                # in a uv project
+pip install pyeia-client           # or with pip
+pip install "pyeia-client[polars]" # with the optional polars output
 ```
 
 Requires Python 3.12 or newer.
 
-> Note: the `eia-api` command lives inside the project's `.venv`, which is why
+> Note: the `pyeia-client` command lives inside the project's `.venv`, which is why
 > each command starts with `uv run`. If you skip `uv run` and get "command not
 > found", that is the reason. To get a global command, see
-> [Command line](https://github.com/hmorao95/eia-api#command-line) below.
+> [Command line](https://github.com/hmorao95/pyeia-client#command-line) below.
 
 ## Usage from Python
 
@@ -202,7 +202,7 @@ Pass `as_polars=True` (works with `tidy=True` too) to get a
 [polars](https://pola.rs/) DataFrame. polars is an optional extra:
 
 ```bash
-pip install "eia-api[polars]"
+pip install "pyeia-client[polars]"
 ```
 
 ```python
@@ -255,21 +255,21 @@ same frames as the sync client.
 The CLI is generated from the library with
 [python-fire](https://github.com/google/python-fire): each method becomes a
 subcommand and each parameter becomes a flag, so there is no separate set of
-options to learn. Run `eia-api --help` to see them all.
+options to learn. Run `pyeia-client --help` to see them all.
 
 Inside a uv project the console script lives in `.venv`, so call it with `uv run`
 (or activate the venv first). `python -m eia_api` works too:
 
 ```bash
-uv run eia-api browse electricity
+uv run pyeia-client browse electricity
 ```
 
 To make the command available everywhere (outside this project, on your PATH),
 install it as a uv tool once:
 
 ```bash
-uv tool install eia-api       # from PyPI (`uv tool install .` in a clone)
-eia-api browse electricity
+uv tool install pyeia-client       # from PyPI (`uv tool install .` in a clone)
+pyeia-client browse electricity
 ```
 
 The examples below use the bare command; prefix them with `uv run` if you have
@@ -277,36 +277,36 @@ not installed the tool globally.
 
 ```bash
 # Walk the tree
-eia-api browse                      # top-level routes
-eia-api browse electricity          # child routes under a route
+pyeia-client browse                      # top-level routes
+pyeia-client browse electricity          # child routes under a route
 
 # Inspect a dataset
-eia-api frequencies electricity/retail-sales
-eia-api facets electricity/retail-sales
-eia-api data-columns electricity/retail-sales
-eia-api facet-values electricity/retail-sales stateid
+pyeia-client frequencies electricity/retail-sales
+pyeia-client facets electricity/retail-sales
+pyeia-client data-columns electricity/retail-sales
+pyeia-client facet-values electricity/retail-sales stateid
 
 # Print a table to the terminal
-eia-api get-data electricity/retail-sales --data price --frequency monthly
+pyeia-client get-data electricity/retail-sales --data price --frequency monthly
 
 # Filter by facets (JSON mapping; on Windows cmd use double quotes outside,
 # single quotes inside: --facets "{'stateid': 'CO'}")
-eia-api get-data electricity/retail-sales --data price \
+pyeia-client get-data electricity/retail-sales --data price \
     --facets '{"stateid": "CO", "sectorid": "RES"}' --start 2015-01
 
 # Extract to a file (format chosen by extension for get-data --out)
-eia-api get-data electricity/retail-sales --data price --out price.csv
-eia-api to-csv price.csv --route electricity/retail-sales --data price
-eia-api to-excel price.xlsx --route electricity/retail-sales --data price
+pyeia-client get-data electricity/retail-sales --data price --out price.csv
+pyeia-client to-csv price.csv --route electricity/retail-sales --data price
+pyeia-client to-excel price.xlsx --route electricity/retail-sales --data price
 
 # Incremental: add new and revised rows to an existing long CSV
-eia-api update-csv price.csv --route electricity/retail-sales --data price \
+pyeia-client update-csv price.csv --route electricity/retail-sales --data price \
     --facets '{"stateid": "CO"}' --frequency monthly
 ```
 
 ## Reference
 
-Run `eia-api --help`, or `eia-api <command> --help` for a single command, to see
+Run `pyeia-client --help`, or `pyeia-client <command> --help` for a single command, to see
 this from the CLI.
 
 ### CLI commands
@@ -341,7 +341,7 @@ folder; pass a path with a directory to write elsewhere.
 | `--start`, `--end` | e.g. `2015`, `2015-01`, `2015-01-01` | Inclusive period bounds. |
 | `--length` | int (≤ 5000) | Page size per request. Pagination is automatic. |
 | `--max-rows` | int | Stop after this many rows. |
-| `--tidy` | flag | Use the [tidy shape](https://github.com/hmorao95/eia-api#tidy-output) (`date`, dimensions, `variable`, `value`, `unit`). |
+| `--tidy` | flag | Use the [tidy shape](https://github.com/hmorao95/pyeia-client#tidy-output) (`date`, dimensions, `variable`, `value`, `unit`). |
 | `--log-level` | `debug`, `info`, `warning`, `error` | Console log threshold (default `warning`); log lines go to stderr. Works with any command. |
 | `--log-file` | path | Append a full DEBUG log with timestamps. Works with any command. |
 
@@ -357,11 +357,11 @@ EIA(
 ```
 
 `requests_per_second` throttles network requests; see
-[Request limits](https://github.com/hmorao95/eia-api#request-limits).
+[Request limits](https://github.com/hmorao95/pyeia-client#request-limits).
 
 `AsyncEIA(...)` (also `EIA.AsyncAPI`) takes the same arguments (plus an optional
 `client=` httpx client) and exposes the read methods as coroutines — see
-[Async](https://github.com/hmorao95/eia-api#async).
+[Async](https://github.com/hmorao95/pyeia-client#async).
 
 | Method | Returns |
 |---|---|
@@ -382,7 +382,7 @@ EIA(
 The `to_*` writers and `update_csv` forward `**kwargs` (including `tidy=True`)
 to `get_data`. The default output columns are `date`, `period`, the facet
 columns, and each requested value column plus its `<column>-units` companion;
-see [Tidy output](https://github.com/hmorao95/eia-api#tidy-output) for the `tidy=True` shape.
+see [Tidy output](https://github.com/hmorao95/pyeia-client#tidy-output) for the `tidy=True` shape.
 
 ## Request limits
 
@@ -414,7 +414,7 @@ rewriting the whole file each run:
   plus the facet columns): they append new observations and overwrite any values
   EIA has since revised.
 - If nothing changed, the file is left untouched and an empty frame is returned.
-- With `tidy=True` the file is kept in the [tidy shape](https://github.com/hmorao95/eia-api#tidy-output) and the
+- With `tidy=True` the file is kept in the [tidy shape](https://github.com/hmorao95/pyeia-client#tidy-output) and the
   key is the dimensions, `variable` and `date`. Use the same setting every run.
 - Keys are compared as text, so facet ids such as `"01"` survive the CSV
   round-trip.
@@ -466,10 +466,10 @@ On the command line, two flags work with any command (before or after it):
 
 ```bash
 # Colored log lines on stderr; stdout keeps only the command's output
-eia-api get-data electricity/retail-sales --data price --log-level info
+pyeia-client get-data electricity/retail-sales --data price --log-level info
 
 # Also append a full DEBUG log with timestamps (bare names go to outputs/)
-eia-api update-csv price.csv --route electricity/retail-sales --data price     --log-file eia.log
+pyeia-client update-csv price.csv --route electricity/retail-sales --data price     --log-file eia.log
 ```
 
 `--log-level` takes `debug`, `info`, `warning` (the default, which keeps the
@@ -527,19 +527,19 @@ it if needed).
 
 ## Changelog
 
-See [CHANGELOG.md](https://github.com/hmorao95/eia-api/blob/main/CHANGELOG.md) (Keep a Changelog format) or the
-[GitHub releases](https://github.com/hmorao95/eia-api/releases) for per-version
+See [CHANGELOG.md](https://github.com/hmorao95/pyeia-client/blob/main/CHANGELOG.md) (Keep a Changelog format) or the
+[GitHub releases](https://github.com/hmorao95/pyeia-client/releases) for per-version
 notes.
 
 ## Citation
 
 If you use this wrapper in your work, please cite it (see
-[CITATION.cff](https://github.com/hmorao95/eia-api/blob/main/CITATION.cff); GitHub renders a "Cite this repository" button):
+[CITATION.cff](https://github.com/hmorao95/pyeia-client/blob/main/CITATION.cff); GitHub renders a "Cite this repository" button):
 
-> Morão, H. (2026). *eia-api* (v0.5.0) [Software].
-> https://github.com/hmorao95/eia-api
+> Morão, H. (2026). *pyeia-client* (v0.6.0) [Software].
+> https://github.com/hmorao95/pyeia-client
 
-Credit the data as set out in [Data and terms](https://github.com/hmorao95/eia-api#data-and-terms).
+Credit the data as set out in [Data and terms](https://github.com/hmorao95/pyeia-client#data-and-terms).
 
 ## Data and terms
 

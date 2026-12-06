@@ -49,9 +49,9 @@ Example:
     >>> eia.to_csv("retail_price.csv", route="electricity/retail-sales", data="price")
 
 Command line:
-    eia-api browse electricity
-    eia-api facets electricity/retail-sales
-    eia-api to-csv price.csv --route electricity/retail-sales --data price
+    pyeia-client browse electricity
+    pyeia-client facets electricity/retail-sales
+    pyeia-client to-csv price.csv --route electricity/retail-sales --data price
 """
 
 from __future__ import (  # Enables modern (PEP 604 / postponed) annotations.
@@ -148,8 +148,8 @@ _ENV_KEY = "EIA_API_KEY"
 # HTTP session or client this package creates sends this one, to avoid being
 # served an error page instead of JSON. Caller-supplied sessions are left as-is.
 _USER_AGENT = (
-    "Mozilla/5.0 (compatible; eia-api-wrapper/1.0; "
-    "+https://github.com/hmorao95/eia-api)"
+    "Mozilla/5.0 (compatible; pyeia-client-wrapper/1.0; "
+    "+https://github.com/hmorao95/pyeia-client)"
 )
 
 # The package logger. As a library it only emits records; nothing is printed
@@ -620,7 +620,7 @@ def _as_polars(frame: pd.DataFrame) -> pl.DataFrame:
     Returns:
         pl.DataFrame: ``polars.from_pandas(frame)``.
     """
-    return as_polars(frame, "eia-api")
+    return as_polars(frame, "pyeia-client")
 
 
 def _finish(
@@ -2505,7 +2505,7 @@ def _bind_bool_flags(argv: list[str]) -> list[str]:
     Pin each bare boolean flag to ``True`` wherever it appears on the command line.
 
     Fire lets a bare ``--flag`` take the next word as its value, so in
-    ``eia-api update-csv --tidy out.csv ...`` the path would be swallowed. Every flag in
+    ``pyeia-client update-csv --tidy out.csv ...`` the path would be swallowed. Every flag in
     :data:`_BOOL_FLAGS` is bound explicitly. Arguments after a standalone
     ``--`` are left untouched.
 
@@ -2526,10 +2526,10 @@ def main() -> None:
     flags, generated automatically by Fire — there is no hand-written argument
     parsing. For example::
 
-        eia-api browse electricity
-        eia-api facets electricity/retail-sales
-        eia-api get-data electricity/retail-sales --data price --frequency monthly
-        eia-api to-csv price.csv --route electricity/retail-sales --data price
+        pyeia-client browse electricity
+        pyeia-client facets electricity/retail-sales
+        pyeia-client get-data electricity/retail-sales --data price --frequency monthly
+        pyeia-client to-csv price.csv --route electricity/retail-sales --data price
 
     An expected error (missing API key, unknown route, HTTP failure) prints a
     concise message and exits with code 1 (``SystemExit``); Fire also exits for
@@ -2541,7 +2541,7 @@ def main() -> None:
     # with --log-level DEBUG and always written to --log-file).
     run(
         _Cli,
-        name="eia-api",
+        name="pyeia-client",
         logger=_log,
         expected=(ValueError, RuntimeError, requests.RequestException),
         argv=_bind_bool_flags(sys.argv[1:]),

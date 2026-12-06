@@ -1,4 +1,4 @@
-# eia-api
+# pyeia-client
 
 A small, typed Python wrapper around the U.S. Energy Information Administration
 (EIA) [API v2](https://www.eia.gov/opendata/). It authenticates with an API key,
